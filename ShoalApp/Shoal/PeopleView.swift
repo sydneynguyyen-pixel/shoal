@@ -68,7 +68,10 @@ struct PeopleView: View {
             .glassCard(padding: 12)
 
             SectionH(text: "This month")
-            Text("\(done) of \(store.tasks.count) tasks done together").font(.meta).foregroundStyle(Color.muted)
+            Button { store.go(.recap) } label: {
+                Text("October · \(done) of \(store.tasks.count) tasks done together ›").font(.meta).foregroundStyle(Color.shoalBlue)
+            }
+            .buttonStyle(Pressable())
             MonthEntry().padding(.top, 2)
 
             SectionH(text: "Extended circle")
@@ -77,6 +80,10 @@ struct PeopleView: View {
                 circleRow(icon: "person.2", title: "Trusted circle",
                           sub: circle.isEmpty ? "No one yet" : plural(tasks, "light task"),
                           badge: "On", stack: Array(circle.prefix(4))) { circleOpen = true }
+                RowSep()
+                circleRow(icon: "lock", title: "Volunteer code",
+                          sub: store.prefs.publicCode ? "On · code \(PUBLIC_CODE)" : "Let neighbors and friends help from anywhere",
+                          badge: store.prefs.publicCode ? "On" : "Off") { store.go(.volunteerCode) }
             }
             .glassCard(padding: 12)
 

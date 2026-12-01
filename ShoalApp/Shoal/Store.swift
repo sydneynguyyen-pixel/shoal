@@ -10,6 +10,7 @@ enum Route: Hashable {
     case loved
     case kit, stones, stone(Int), month
     case setup(String)
+    case resources, recap, recapSettings, notifications, volunteerCode, thanks, inviteText
 }
 
 enum FirstStage: Int { case splash, signin, verify, intro, welcome, about, people, colors }
@@ -109,6 +110,17 @@ final class Store {
     var nightTo = 7
     var kitSetup = false
 
+    // Thank-yous and recaps, the volunteer code, and "See Shoal as someone else" (Extras.swift, Roles.swift).
+    var prefs = Prefs()
+    var volunteerShared: [VolTask] = demoVolTasks()
+    var role: Role?          // nil is your own view
+    var visits: [Visit] = demoVisits()
+    var nurseAsks: [String] = []
+    var trustedPaused = false
+    var volJoined = false
+    var volName = ""
+    var tourStep: Int?
+
     // One navigation path per tab, so each tab keeps its place.
     var tab = 0
     var paths: [[Route]] = [[], [], [], [], []]
@@ -134,6 +146,7 @@ final class Store {
         requests = [Request(id: "r1", from: "mom", n: "Call the pharmacy", note: "They'll only talk to the main contact.")]
         meds = demoMeds(); doses = demoDoses(); careKey = demoKey(); needs = demoNeeds(); likes = demoLikes()
         stones = demoStones(); setupTasks = []; sample = true
+        resetExtras(); volunteerShared = demoVolTasks()
     }
 
     // A new account: just you. Everything else comes from onboarding and the Home checklist.
@@ -143,6 +156,7 @@ final class Store {
         requests = []
         meds = []; doses = []; careKey = []; needs = []; likes = []
         stones = demoStones().map { var s = $0; s.task = nil; return s }; setupTasks = []; sample = false
+        resetExtras(); volunteerShared = []
     }
 
     // Settings switch: jump between a new account and the full sample family without leaving the app.
@@ -169,6 +183,7 @@ final class Store {
         onboarded = false; first = .splash; phone = ""; lovedName = "Dad"; careStage = "final"; conditions = []
         colors = .shoal; setup = nil; setupHidden = false; setupTasks = []; calendars = []; monthSkipped = false
         kit = nil; glow = .on; night = true; nightFrom = 22; nightTo = 7; kitSetup = false
+        role = nil; tourStep = nil
         syncWidgets()
     }
 

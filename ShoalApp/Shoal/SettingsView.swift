@@ -9,6 +9,7 @@ struct SettingsView: View {
     @State private var colors = false
     @State private var redo = false
     @State private var signOut = false
+    @State private var roles = false
 
     var body: some View {
         @Bindable var store = store
@@ -23,10 +24,16 @@ struct SettingsView: View {
                 }
             }
             Section("Family") {
+                row("Help and resources", "Hospice line, grief support, what to do after a death") { store.go(.resources) }
                 row("Care page lock", "PIN or Face ID") { careLock = true }
                 row("Family setup", "Redo with Pebble or by hand") { redo = true }
             }
-            Section("Notifications") {
+            Section("Together") {
+                row("Thank-yous", "From \(LOVED)'s circle") { store.go(.thanks) }
+                row("Recaps", "Weekly recap on Sundays") { store.go(.recapSettings) }
+                row("Notifications", "Urgent, requests, and thank-yous") { store.go(.notifications) }
+            }
+            Section("Sample notifications") {
                 row("Someone needs help", "Sample in 5 seconds") { sample("ask") }
                 row("A task got done", "Sample in 5 seconds") { sample("done") }
             }
@@ -45,6 +52,11 @@ struct SettingsView: View {
                 if store.pebbleOn {
                     row("What Pebble did", store.pebbleLog.isEmpty ? "Nothing yet" : plural(store.pebbleLog.count, "change")) { log = true }
                 }
+            }
+            Section("Other views") {
+                row("See Shoal as someone else", "Nurse, trusted circle, public code, kids") { roles = true }
+                row("Invite text", "What someone gets when you add them") { store.go(.inviteText) }
+                row("Take the tour again", "A quick look at each page") { store.startTour() }
             }
             Section("Account") {
                 Button("Sign out", role: .destructive) { signOut = true }.font(.app(16))
@@ -66,6 +78,7 @@ struct SettingsView: View {
         .background(AppBackground())
         .navigationTitle("Settings")
         .onChange(of: store.pebbleOn) { if !store.pebbleOn && store.tab == 3 { store.tab = 4 } }
+        .sheet(isPresented: $roles) { RoleSheet() }
         .sheet(isPresented: $sees) { SeesView().presentationDetents([.medium]) }
         .sheet(isPresented: $careLock) { CareLockSheet() }
         .sheet(isPresented: $colors) { ColorsSheet() }

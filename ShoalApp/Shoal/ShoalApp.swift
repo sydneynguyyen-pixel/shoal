@@ -58,7 +58,9 @@ struct RootView: View {
         .overlay(alignment: .top) {
             if let t = store.toast, store.sheetToasts == 0 { ToastView(text: t).padding(.top, 4) }
         }
+        .overlay { if let i = store.tourStep { TourOverlay(i: i) } }
         .fullScreenCover(isPresented: $store.kitSetup) { KitSetupView() }
+        .fullScreenCover(item: $store.role) { RoleView(role: $0) }
     }
 
     private func stack<V: View>(_ i: Int, @ViewBuilder _ root: () -> V) -> some View {
@@ -77,6 +79,13 @@ struct RootView: View {
                 case .stone(let id): StoneDetailView(id: id)
                 case .month: MonthView()
                 case .setup(let id): SetupStepView(id: id)
+                case .resources: ResourcesView()
+                case .recap: RecapView()
+                case .recapSettings: RecapSettingsView()
+                case .notifications: NotificationsView()
+                case .volunteerCode: VolunteerCodeView()
+                case .thanks: ThanksView()
+                case .inviteText: InviteTextView()
                 }
             }
         }
