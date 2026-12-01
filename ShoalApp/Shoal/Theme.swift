@@ -79,6 +79,26 @@ struct AppBackground: View {
     }
 }
 
+// Home's sky: deep brand blue at the top, fading through pale blue and warm cream to white.
+struct SkyBackground: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(stops: [
+                .init(color: Color(hex: 0x9dbde9), location: 0),
+                .init(color: Color(hex: 0xc0d6f4), location: 0.12),
+                .init(color: Color(hex: 0xd3e3fa), location: 0.26),
+                .init(color: Color(hex: 0xeef2fa), location: 0.42),
+                .init(color: Color(hex: 0xf8f4ee), location: 0.62),
+                .init(color: Color(hex: 0xfbfaf7), location: 0.82),
+                .init(color: Color(hex: 0xf5f9fc), location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+            RadialGradient(colors: [Color(hex: 0x6f95d0, 0.3), .clear], center: UnitPoint(x: 0.55, y: 0), startRadius: 0, endRadius: 260)
+            RadialGradient(colors: [Color(hex: 0xb5def9, 0.7), .clear], center: UnitPoint(x: 1.05, y: 0.18), startRadius: 0, endRadius: 200)
+        }
+        .ignoresSafeArea()
+    }
+}
+
 struct GlassCard: ViewModifier {
     var radius: CGFloat = 22
     var padding: CGFloat = 16
@@ -401,7 +421,8 @@ struct Lockup: View {
 struct ToastView: View {
     var text: String
     var body: some View {
-        Text(text).font(.app(14.5, .medium)).foregroundStyle(.white)
+        Label { Text(text) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(hex: 0x7fb1ff)) }
+            .font(.app(14.5, .medium)).foregroundStyle(.white)
             .padding(.horizontal, 18).padding(.vertical, 12)
             .background(Color.navy.opacity(0.92), in: .capsule)
             .shadow(color: .black.opacity(0.15), radius: 12, y: 6)

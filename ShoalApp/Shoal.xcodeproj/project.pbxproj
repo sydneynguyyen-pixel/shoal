@@ -284,7 +284,8 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Shoal;
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Face ID opens Dad's care page.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Pebble turns what you say into text so it can sort it into tasks.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "So you can talk to Pebble instead of typing.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "So you can send a photo with a thank-you.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "So you can talk to Pebble or send a voice note.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -318,7 +319,8 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Shoal;
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Face ID opens Dad's care page.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Pebble turns what you say into text so it can sort it into tasks.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "So you can talk to Pebble instead of typing.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "So you can send a photo with a thank-you.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "So you can talk to Pebble or send a voice note.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

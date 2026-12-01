@@ -396,7 +396,7 @@ struct KitView: View {
                 Button("Stop using the kit") {
                     store.kit = false
                     store.paths[store.tab] = []
-                    store.tab = 4
+                    store.tab = 0
                     store.say("Kit off. Your stones and jars stay in the app.")
                 }
                 .font(.app(15, .semibold)).foregroundStyle(.white.opacity(0.7)).frame(maxWidth: .infinity).padding(.top, 6)

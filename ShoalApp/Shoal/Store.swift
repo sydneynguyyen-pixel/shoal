@@ -10,8 +10,10 @@ enum Route: Hashable {
     case loved
     case kit, stones, stone(Int), month
     case setup(String)
-    case resources, recap, recapSettings, notifications, volunteerCode, thanks, inviteText
+    case resources, recap, recapSettings, notifications, volunteerCode, thanks, inviteText, myJar, settings, trusted
 }
+
+struct ThankAsk: Identifiable { let id: String; let task: String }
 
 enum FirstStage: Int { case splash, signin, verify, intro, welcome, about, people, colors }
 enum Glow: String, CaseIterable { case on, dim, off
@@ -64,7 +66,11 @@ final class Store {
     var checkIn: CheckIn?
     var heldOpen = false
     var thanked: Set<String> = []
+    var thankAfter: ThankAsk?        // someone finished a task: offer to thank them
+    var thankNotes: [ThankNote] = ThankNote.seed
     var dismissed: Set<String> = []
+    var seenNotes: Set<String> = []   // notifications already looked at
+    var moveStones: [String: String] = [:]   // task id → whose jar its stone should move to
     var pebbleLog: [PebbleEntry] = []
     var costTasks: [String: String] = [:]   // program id → the task "Make a task" added
     var toast: String?
@@ -133,7 +139,7 @@ final class Store {
     func say(_ s: String) {
         withAnimation(.snappy) { toast = s }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(2.6))
+            try? await Task.sleep(for: .seconds(3.5))
             if toast == s { withAnimation(.snappy) { toast = nil } }
         }
     }
@@ -142,7 +148,7 @@ final class Store {
     // and again when onboarding is skipped.
     func loadDemo() {
         people = DEMO_PEOPLE; tasks = demoTasks(); checkIn = nil; heldOpen = false
-        thanked = []; dismissed = []; pebbleLog = []; costTasks = [:]; toldFamily = false; handReplies = 0
+        thanked = []; dismissed = []; seenNotes = []; moveStones = [:]; pebbleLog = []; costTasks = [:]; toldFamily = false; handReplies = 0
         requests = [Request(id: "r1", from: "mom", n: "Call the pharmacy", note: "They'll only talk to the main contact.")]
         meds = demoMeds(); doses = demoDoses(); careKey = demoKey(); needs = demoNeeds(); likes = demoLikes()
         stones = demoStones(); setupTasks = []; sample = true
@@ -152,7 +158,7 @@ final class Store {
     // A new account: just you. Everything else comes from onboarding and the Home checklist.
     func loadFresh() {
         people = DEMO_PEOPLE.filter { $0.id == "you" }; tasks = []; checkIn = nil; heldOpen = false
-        thanked = []; dismissed = []; pebbleLog = []; costTasks = [:]; toldFamily = false; handReplies = 0
+        thanked = []; dismissed = []; seenNotes = []; moveStones = [:]; pebbleLog = []; costTasks = [:]; toldFamily = false; handReplies = 0
         requests = []
         meds = []; doses = []; careKey = []; needs = []; likes = []
         stones = demoStones().map { var s = $0; s.task = nil; return s }; setupTasks = []; sample = false
@@ -213,13 +219,13 @@ final class Store {
     func pebblePick(_ t: CareTask) -> (p: Person, why: String)? {
         guard pebbleOn else { return nil }
         let near = !t.remote && ["drive", "there", "cook"].contains(t.cat)
-        let ok = people.filter { $0.id != "you" && $0.id != t.who && canTake($0, t) && room($0) >= t.w.hours }
+        let ok = people.filter { $0.id != "you" && !$0.invited && $0.id != t.who && canTake($0, t) && room($0) >= t.w.hours }
         guard let p = ok.max(by: { room($0) < room($1) }) else { return nil }
         return (p, "\(plural(room(p), "hour")) of room this week\(near && !p.remote ? ", and close by" : "")")
     }
 
     func pebbleNote(_ t: CareTask, step: String? = nil) -> String {
-        let due = t.kind == .once ? t.dueLabel : repeatLabel(t.days).lowercased()
+        let due = t.kind == .once ? t.dueLabel : repeatLabel(t.days).replacingOccurrences(of: "Every", with: "every")
         let minutes = ["20 minutes", "an hour or so", "a few hours"][t.w.rawValue - 1]
         if let step { return "Could you take “\(step.lowercased())” for “\(t.n)”? It's \(due). Thank you!" }
         return "Could you take this one? It's \(due) and takes about \(minutes). Thank you!"
@@ -246,6 +252,10 @@ final class Store {
         tasks[i].done.toggle()
         tasks[i].doneAt = tasks[i].done ? "Just now" : nil
         say(tasks[i].done ? "Nice. That stone goes dim." : "Back on the list.")
+        let t = tasks[i]
+        if t.done, let w = t.who, w != "you", !thanked.contains(t.id) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.thankAfter = ThankAsk(id: w, task: t.id) }
+        }
     }
 
     func take(_ id: String) {
@@ -278,7 +288,7 @@ final class Store {
     func names(_ ids: [String]) -> String { andList(ids.map { name($0) }) }
 
     // A hand-off is a request. The task stays put until they say yes, and everyone sees how it went.
-    func sendHandoff(_ id: String, to: [String], note: String, step: Int?, byPebble: Bool) {
+    func sendHandoff(_ id: String, to: [String], note: String, step: Int?, byPebble: Bool, once: Bool = false) {
         guard let i = idx(id) else { return }
         let t = tasks[i]
         if byPebble && !note.isEmpty { pebbleDid("Wrote the note asking for help with “\(t.n)”", how: "You checked it and sent the request") }
@@ -291,17 +301,17 @@ final class Store {
                 guard let j = idx(id), tasks[j].steps.indices.contains(s), tasks[j].steps[s].who == nil else { return }
                 tasks[j].steps[s].who = taker
                 tasks[j].steps[s].ask = nil
-                say("\(name(taker)) took “\(tasks[j].steps[s].n)”")
+                push("\(name(taker)) took a step", "“\(tasks[j].steps[s].n)” for \(tasks[j].n)", task: id, thanks: true)
             }
             return
         }
         let able = people.filter { $0.id != t.who && canTake($0, t) }
         let many = to.count > 1
         let all = many && able.allSatisfy { to.contains($0.id) }
-        tasks[i].handoff = Handoff(to: to, note: note, all: all)
+        tasks[i].handoff = Handoff(to: to, note: note, all: all, once: once)
         let stay = t.who == "you" ? "with you" : "with \(name(t.who))"
         say(many ? "Asked \(all ? "everyone" : names(to)). It stays \(stay) until someone says yes."
-                 : "Asked \(name(to.first)). It stays \(stay) until they say yes.")
+                 : "Asked \(name(to.first)). It stays \(stay) until \(name(to.first)) says yes.")
         // The prototype answers for them. One person: yes first, then no.
         // Several people: someone always says yes, and the rest are told it's covered.
         if !many { handReplies += 1 }
@@ -313,8 +323,25 @@ final class Store {
             tasks[j].handoff?.status = yes ? .accepted : .declined
             tasks[j].handoff?.when = "Just now"
             tasks[j].handoff?.taker = who
-            if yes { tasks[j].who = who } else { tasks[j].handoff?.why = "Can't this week. I'm traveling until Sunday." }
-            say(yes ? "\(name(who)) said yes to “\(tasks[j].n)”\(many ? ". The others were told." : "")" : "\(name(who)) can't take “\(tasks[j].n)”")
+            guard yes else {
+                tasks[j].handoff?.why = "Can't this week. I'm traveling until Sunday."
+                push("\(name(who)) can't take “\(tasks[j].n)”", "Can't this week. I'm traveling until Sunday.", task: id)
+                return
+            }
+            if once {
+                // Covering once: nothing moves, in the app or in the jars.
+                tasks[j].cover = who
+                push("\(name(who)) is covering “\(tasks[j].n)”", "Just this once. Its stone stays in your jar.", task: id, thanks: true)
+            } else {
+                tasks[j].who = who
+                // A real change of owner: the stone should move jars too.
+                if kit == true, let who {
+                    moveStones[id] = who
+                    push("\(name(who)) took “\(tasks[j].n)”", "Move its stone to \(name(who))'s jar. Pebble pairs it when it lands.", task: id, thanks: true)
+                } else {
+                    push("\(name(who)) took “\(tasks[j].n)”", many ? "The others were told it's covered." : "It's in \(name(who))'s jar now.", task: id, thanks: true)
+                }
+            }
         }
     }
 
@@ -441,3 +468,30 @@ let SETUP_STEPS = [
     SetupStep(id: "split", t: "Choose who does what", m: "About 3 min · then send the plan", needs: "tasks"),
     SetupStep(id: "stones", t: "Connect a Shoal kit", m: "Optional · real jars and glowing stones at home", needs: "tasks", optional: true),
 ]
+
+// The bell's count: things that need you and that you haven't opened yet.
+extension Store {
+    var alertIds: [String] {
+        var ids = requests.map { "rq\($0.id)" }
+        ids += active.filter(\.urgent).prefix(2).filter { $0.who == "you" || $0.who == nil }.map { "u\($0.id)" }
+        ids += tasks.filter { $0.handoff?.status == .declined }.map { "h\($0.id)" }
+        ids += tasks.filter { $0.done && $0.doneAt != nil && $0.who != "you" && $0.who != nil && !thanked.contains($0.id) }.map { "f\($0.id)" }
+        return ids
+    }
+    var unseenCount: Int { alertIds.filter { !seenNotes.contains($0) }.count }
+}
+
+// Pebble's one idea for spreading the load: from the heaviest jar to whoever has the most room.
+extension Store {
+    // from is "" when no jar is over its limit.
+    var evenOut: (task: CareTask, p: Person, from: String)? {
+        guard pebbleOn else { return nil }
+        let heavy = mainPeople.filter { !$0.invited && load($0.id) > $0.cap }.sorted { load($0.id) - $0.cap > load($1.id) - $1.cap }
+        for h in heavy {
+            for t in mine(h.id).filter({ !$0.done && !$0.urgent && $0.handoff == nil }) {
+                if let x = pebblePick(t) { return (t, x.p, h.id) }
+            }
+        }
+        return stretchedSuggestion.map { ($0.task, $0.p, "") }
+    }
+}

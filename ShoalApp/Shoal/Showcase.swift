@@ -1,28 +1,15 @@
 import SwiftUI
 
 // The Thank-yous feed and the text an invitee gets (web thanks.js, invite.js).
-// The slippers photo is a placeholder tile until a real photo is added to Assets.
 
 // MARK: - Thank-yous
 
-struct ThankNote: Identifiable {
-    let id = UUID()
-    var title: String
-    var body: String?
-    var meta: String
-    var from: String          // person id
-    var photo = false
-}
-
 struct ThanksView: View {
     @Environment(Store.self) private var store
-    @State private var notes = [
-        ThankNote(title: "Mom says thank you, Fred!", body: "Fred sent Mom slippers for the late nights. She loves them.",
-                  meta: "Trusted community", from: "mom", photo: true),
-        ThankNote(title: "Nora picked up the refill", meta: "Mom sent a thank-you · 2h ago", from: "mom"),
-    ]
-    @State private var hearts: Set<UUID> = []
-    @State private var writing = false
+    @State private var joined: Set<UUID> = []       // posts I hearted, which adds my thanks
+    @State private var writing: ThankTo?
+
+    private struct ThankTo: Identifiable { let id: String }
 
     var body: some View {
         Page {
@@ -32,96 +19,143 @@ struct ThanksView: View {
             }
             .padding(.top, 8)
 
-            ForEach(notes) { n in card(n).transition(.move(edge: .top).combined(with: .opacity)) }
+            together
+            helped
 
-            Button("Say thank you") { writing = true }.buttonStyle(PrimaryButton()).padding(.top, 8)
+            SectionH(text: "Recent")
+            ForEach(store.thankNotes) { n in card(n).transition(.move(edge: .top).combined(with: .opacity)) }
         }
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $writing) {
-            WriteThanks { to, text in
-                withAnimation(.snappy) {
-                    notes.insert(ThankNote(title: "You thanked \(store.name(to))", body: text.isEmpty ? nil : text, meta: "Just now", from: "you"), at: 0)
+        .fullScreenCover(item: $writing) { ThankFlow(to: $0.id) }
+    }
+
+    // People who did something for the family lately and haven't been thanked yet.
+    @ViewBuilder private var helped: some View {
+        let done = store.tasks.filter { $0.done && $0.who != nil && $0.who != "you" && !store.thanked.contains($0.id) }
+            .sorted { ($0.doneAt ?? "") > ($1.doneAt ?? "") }
+        var seen = Set<String>()
+        let todo = done.filter { seen.insert($0.who!).inserted }.prefix(3)
+        if todo.isEmpty {
+            Button("Say thank you") { writing = ThankTo(id: "nora") }.buttonStyle(PrimaryButton())
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Helped this week").font(.app(16, .semibold)).foregroundStyle(Color.ink).padding(.bottom, 6)
+                ForEach(Array(todo)) { t in
+                    HStack(spacing: 12) {
+                        Avatar(p: store.person(t.who), size: 36)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.name(t.who)).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                            let more = done.filter { $0.who == t.who }.count - 1
+                            Text(t.n + (more > 0 ? " + \(more) more" : "")).font(.meta).foregroundStyle(Color.muted).lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        Button {
+                            withAnimation(.snappy) { for d in done where d.who == t.who { store.thanked.insert(d.id) } }
+                            writing = ThankTo(id: t.who ?? "nora")
+                        } label: {
+                            Text("Thank").font(.app(14.5, .semibold)).foregroundStyle(.white)
+                                .padding(.horizontal, 16).frame(height: 34).background(Color.shoalBlue, in: .capsule)
+                        }
+                        .buttonStyle(Pressable())
+                    }
+                    .padding(.vertical, 8)
+                    RowSep()
                 }
-                store.say("Sent to \(store.name(to))")
+                Button { writing = ThankTo(id: "nora") } label: {
+                    Label("Thank someone else", systemImage: "plus").font(.app(15, .semibold)).foregroundStyle(Color.shoalBlue)
+                        .frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 44).contentShape(.rect)
+                }
+                .buttonStyle(Pressable())
             }
+            .glassCard(padding: 16)
         }
+    }
+
+    // The whole circle's week as one number. Never per person, so nobody keeps score.
+    private var together: some View {
+        let done = store.tasks.filter(\.done)
+        let people = Set(done.compactMap(\.who)).count
+        return ZStack(alignment: .topLeading) {
+            Image("photo-calm").resizable().scaledToFill()
+                .frame(height: 200).frame(maxWidth: .infinity).clipped()
+            VStack(alignment: .leading, spacing: 2) {
+                Text("This week, together").font(.app(14, .semibold)).foregroundStyle(.white.opacity(0.9))
+                Text("\(done.count) things done").font(.title(34)).foregroundStyle(.white).monospacedDigit().padding(.top, 6)
+                Text("for \(LOVED), by \(people) people").font(.app(16, .medium)).foregroundStyle(.white.opacity(0.92))
+            }
+            .shadow(color: Color(hex: 0x16457f, 0.45), radius: 6, y: 1)
+            .padding(20)
+        }
+        .frame(height: 200)
+        .clipShape(.rect(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.7), lineWidth: 1))
+        .shadow(color: Color(hex: 0x1c4f8f, 0.12), radius: 14, y: 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func who(_ id: String?) -> String {
+        guard let id else { return "" }
+        return store.person(id)?.name ?? id.prefix(1).uppercased() + id.dropFirst()
+    }
+
+    // "Mom, Bill and 2 others thanked Nora"
+    private func thankers(_ n: ThankNote) -> String {
+        var ids = [n.from] + n.also.filter { $0 != n.from }
+        if joined.contains(n.id), !ids.contains("you") { ids.append("you") }
+        if let i = ids.firstIndex(of: "you"), i > 0 { ids.remove(at: i); ids.insert("you", at: 0) }
+        let names = ids.map { $0 == "you" ? "You" : who($0) }
+        let head = names.count <= 2 ? names.joined(separator: " and ") : "\(names[0]), \(names[1]) and \(names.count - 2) other\(names.count == 3 ? "" : "s")"
+        return head + " thanked " + who(n.to)
     }
 
     @ViewBuilder private func card(_ n: ThankNote) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if n.photo {
-                ZStack(alignment: .topLeading) {
-                    LinearGradient(colors: [Color(hex: 0xf6d9c4), Color(hex: 0xe9b8a6)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        .overlay { Image(systemName: "shoe.2.fill").font(.system(size: 64)).foregroundStyle(.white.opacity(0.9)) }
-                        .frame(height: 190)
-                    Label("Photo", systemImage: "camera.fill").font(.app(12.5, .semibold)).foregroundStyle(Color.ink)
-                        .padding(.horizontal, 10).frame(height: 26).background(.white.opacity(0.85), in: .capsule).padding(10)
-                }
-                .clipShape(.rect(cornerRadius: 16))
-            }
-            HStack(alignment: .top, spacing: 12) {
-                if !n.photo { Avatar(p: store.person(n.from), size: 40) }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(n.title).font(n.photo ? .title(22) : .app(16, .semibold)).foregroundStyle(n.photo ? Color.navy : Color.ink)
-                    if let b = n.body { Text(b).font(.body15).foregroundStyle(Color.ink).fixedSize(horizontal: false, vertical: true) }
-                    HStack(spacing: 6) {
-                        if n.photo { Image(systemName: "person.2.fill").font(.system(size: 12)) }
-                        Text(n.meta)
-                    }
-                    .font(.meta).foregroundStyle(Color.muted).padding(.top, 2)
+            HStack(spacing: 10) {
+                Avatar(p: store.person(n.from), size: 38)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(thankers(n)).font(.app(15, .semibold)).foregroundStyle(Color.ink)
+                        .contentTransition(.numericText())
+                    Text(n.meta).font(.meta).foregroundStyle(Color.muted)
                 }
                 Spacer(minLength: 0)
-                Button {
-                    withAnimation(.snappy) { if hearts.contains(n.id) { hearts.remove(n.id) } else { hearts.insert(n.id) } }
-                } label: {
-                    Image(systemName: hearts.contains(n.id) ? "heart.fill" : "heart").font(.system(size: 18))
-                        .foregroundStyle(hearts.contains(n.id) ? Color.thanks : Color.muted)
-                        .frame(width: 44, height: 44).contentTransition(.symbolEffect(.replace))
-                }
-                .accessibilityLabel("Heart")
             }
-        }
-        .glassCard(padding: 14)
-    }
-}
-
-private struct WriteThanks: View {
-    @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    var send: (String, String) -> Void
-    @State private var to = "nora"
-    @State private var text = ""
-    var body: some View {
-        let people = store.people.filter { $0.id != "you" }
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 14) {
-                        ForEach(people) { p in
-                            Button { to = p.id } label: {
-                                VStack(spacing: 6) {
-                                    Avatar(p: p, size: 52)
-                                        .overlay(Circle().strokeBorder(Color.shoalBlue, lineWidth: to == p.id ? 3 : 0).padding(-3))
-                                    Text(p.name).font(.app(13, to == p.id ? .semibold : .regular)).foregroundStyle(Color.ink)
-                                }
-                            }
-                        }
-                    }
-                    .padding(6)
+            if let t = n.task {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 15)).foregroundStyle(Color.shoalBlue)
+                    Text(t).font(.app(13, .medium)).foregroundStyle(Color.navy)
                 }
-                .scrollIndicators(.hidden)
-                TextField("Say thanks", text: $text, axis: .vertical)
-                    .font(.app(16)).lineLimit(3...6).padding(14)
-                    .background(Color(hex: 0xf3f2ef), in: .rect(cornerRadius: 14))
-                Button("Send") { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { send(to, text) } }
-                    .buttonStyle(PrimaryButton())
-                Spacer()
+                .padding(.leading, 8).padding(.trailing, 12).padding(.vertical, 6)
+                .background(Color.blueTint, in: .capsule)
             }
-            .padding(20)
-            .navigationTitle("Say thank you").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            if !n.title.isEmpty { Text(n.title).font(.title(21)).foregroundStyle(Color.navy) }
+            if let b = n.body { Text(b).font(.app(16)).foregroundStyle(Color.ink).fixedSize(horizontal: false, vertical: true) }
+            if let img = n.image {
+                PhotoFill(image: Image(uiImage: img), height: 240)
+            } else if n.slippers {
+                PhotoFill(image: Image("photo-slippers"), height: 240)
+            } else if let ph = n.photo {
+                PhotoFill(image: Image(ph), height: 220)
+            }
+            if let v = n.voice { VoicePill(clip: v) }
+            let had = n.also.contains("you") || n.from == "you"
+            let on = joined.contains(n.id) || had
+            Button {
+                guard !had else { return }
+                withAnimation(.snappy) { if on { joined.remove(n.id) } else { joined.insert(n.id) } }
+                if !on { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: on ? "heart.fill" : "heart").font(.system(size: 18))
+                        .foregroundStyle(on ? Color.thanks : Color.muted).contentTransition(.symbolEffect(.replace))
+                    Text("\(n.hearts + (joined.contains(n.id) ? 1 : 0))").font(.app(14, .semibold))
+                        .foregroundStyle(on ? Color.thanks : Color.muted).monospacedDigit().contentTransition(.numericText())
+                }
+                .frame(minWidth: 44, minHeight: 36, alignment: .leading).contentShape(.rect)
+            }
+            .buttonStyle(Pressable())
+            .accessibilityLabel(on ? "Remove your thanks" : "Thank \(who(n.to)) too")
         }
-        .presentationDetents([.medium])
+        .glassCard(padding: 16)
     }
 }
 

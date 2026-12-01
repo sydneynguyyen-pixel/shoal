@@ -44,8 +44,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         case "TAKE": store.take(id); store.syncWidgets()
         case "PASS": store.say("Okay. The family will ask someone else.")
         case "THANK":
-            store.thanked.insert(id)
-            store.say("Sent \(store.name(store.task(id)?.who)) a thank-you")
+            if let w = store.task(id)?.who { store.thankAfter = ThankAsk(id: w, task: id) }
         default:
             store.onboarded = true
             store.tab = 0
@@ -77,5 +76,26 @@ enum Notify {
         let req = UNNotificationRequest(identifier: kind + UUID().uuidString, content: content,
                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: after, repeats: false))
         return (try? await c.add(req)) != nil
+    }
+}
+
+extension Store {
+    // Something another person did arrives as a real iPhone notification, like it would in the shipped app.
+    // Falls back to the in-app pill if notifications are off.
+    func push(_ title: String, _ body: String, task: String? = nil, thanks: Bool = false) {
+        Task { @MainActor in
+            let c = UNUserNotificationCenter.current()
+            let ok = (try? await c.requestAuthorization(options: [.alert, .sound, .badge])) == true
+            guard ok else { say(title + (body.isEmpty ? "" : ". " + body)); return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = .default
+            if thanks { content.categoryIdentifier = "DONE" }
+            if let task { content.userInfo = ["task": task] }
+            let req = UNNotificationRequest(identifier: UUID().uuidString, content: content,
+                                            trigger: UNTimeIntervalNotificationTrigger(timeInterval: 0.5, repeats: false))
+            try? await c.add(req)
+        }
     }
 }

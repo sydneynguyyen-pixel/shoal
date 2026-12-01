@@ -4,7 +4,6 @@ struct PeopleView: View {
     @Environment(Store.self) private var store
     @State private var invite = false
     @State private var pending: Person?
-    @State private var circleOpen = false
 
     var body: some View {
         let done = store.tasks.filter(\.done).count
@@ -19,86 +18,130 @@ struct PeopleView: View {
                 Spacer()
                 if open > 0 { Text("\(open) unassigned").font(.meta).foregroundStyle(Color.muted) }
             }
-            HStack(spacing: 6) {
-                ForEach(store.mainPeople) { p in
-                    let n = store.mine(p.id).filter { !$0.done }.count
-                    Button { store.go(.person(p.id)) } label: {
-                        VStack(spacing: 2) {
-                            Jar(who: p.id, width: store.mainPeople.count > 4 ? 330 / CGFloat(store.mainPeople.count) : 76)
-                            Text(p.name).font(.app(13, .semibold)).foregroundStyle(Color.ink)
-                            Text(p.invited ? "Invited" : n > 0 ? "\(n) to do" : store.mine(p.id).isEmpty ? "No tasks yet" : "All done").font(.app(12)).foregroundStyle(Color.muted)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(Pressable())
-                }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                ForEach(store.mainPeople) { p in jarTile(p) }
             }
-
-            VStack(spacing: 0) {
-                ForEach(store.mainPeople) { p in
-                    let ts = store.mine(p.id), d = ts.filter(\.done).count
-                    if p.id != store.mainPeople.first?.id { RowSep() }
-                    Button { if p.invited { pending = p } else { store.go(.person(p.id)) } } label: {
-                        HStack(spacing: 12) {
-                            Avatar(p: p, size: 38)
-                                .opacity(p.invited ? 0.6 : 1)
-                                .overlay(Circle().strokeBorder(Color(hex: 0x13315d, 0.28), style: .init(lineWidth: 1.5, dash: [3, 3])).padding(-4).opacity(p.invited ? 1 : 0))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.name).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
-                                let u = ts.filter(\.urgent).count
-                                (Text(p.invited ? "Invite sent" : ts.isEmpty ? "No tasks yet" : "\(d) of \(ts.count) done").foregroundStyle(Color.muted)
-                                 + (u > 0 && !p.invited ? Text(" · \(u) urgent").foregroundStyle(Color.amber) : Text("")))
-                                    .font(.meta)
-                            }
-                            Spacer()
-                            if p.invited {
-                                Text("Pending").font(.app(13, .medium)).foregroundStyle(Color.ink)
-                                    .padding(.horizontal, 12).frame(height: 30).background(.white.opacity(0.85), in: .capsule)
-                                    .overlay(Capsule().strokeBorder(Color(hex: 0xdde1e6)))
-                            } else {
-                                MiniBar(f: Double(d) / Double(max(ts.count, 1)))
-                            }
-                            Chevron()
-                        }
-                        .padding(.vertical, 10)
-                    }
-                    .buttonStyle(Pressable())
-                }
-            }
-            .glassCard(padding: 12)
 
             SectionH(text: "This month")
-            Button { store.go(.recap) } label: {
-                Text("October · \(done) of \(store.tasks.count) tasks done together ›").font(.meta).foregroundStyle(Color.shoalBlue)
+            VStack(spacing: 0) {
+                Button { store.go(.recap) } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("October").font(.app(16, .semibold)).foregroundStyle(Color.ink)
+                                Spacer()
+                                Text("\(done) of \(store.tasks.count) done").font(.meta).foregroundStyle(Color.muted)
+                            }
+                            Capsule().fill(Color(hex: 0x418ef3, 0.15)).frame(height: 6)
+                                .overlay(alignment: .leading) {
+                                    GeometryReader { g in Capsule().fill(Color.shoalBlue).frame(width: max(6, g.size.width * Double(done) / Double(max(store.tasks.count, 1)))) }
+                                }
+                        }
+                        Chevron()
+                    }
+                    .padding(.vertical, 12).contentShape(.rect)
+                }
+                .buttonStyle(Pressable())
+                if store.pebbleOn && !store.monthSkipped {
+                    RowSep()
+                    Button { store.go(.month) } label: {
+                        HStack(spacing: 12) {
+                            Image("pebble_think_01").resizable().scaledToFit().frame(width: 30, height: 30)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Monthly check-in").font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                                Text("Notes for your next family talk").font(.meta).foregroundStyle(Color.muted)
+                            }
+                            Spacer(minLength: 4)
+                            Chevron()
+                        }
+                        .padding(.vertical, 12).contentShape(.rect)
+                    }
+                    .buttonStyle(Pressable())
+                }
             }
-            .buttonStyle(Pressable())
-            MonthEntry().padding(.top, 2)
+            .padding(.horizontal, 16)
+            .background(.white.opacity(0.78), in: .rect(cornerRadius: 22))
+            .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color(hex: 0x13315d, 0.06)))
 
             SectionH(text: "Extended circle")
-            VStack(spacing: 0) {
-                let tasks = circle.reduce(0) { $0 + store.mine($1.id).count }
-                circleRow(icon: "person.2", title: "Trusted circle",
-                          sub: circle.isEmpty ? "No one yet" : plural(tasks, "light task"),
-                          badge: "On", stack: Array(circle.prefix(4))) { circleOpen = true }
-                RowSep()
-                circleRow(icon: "lock", title: "Volunteer code",
-                          sub: store.prefs.publicCode ? "On · code \(PUBLIC_CODE)" : "Let neighbors and friends help from anywhere",
-                          badge: store.prefs.publicCode ? "On" : "Off") { store.go(.volunteerCode) }
+            HStack(spacing: 12) {
+                let tasks = circle.reduce(0) { $0 + store.mine($1.id).filter { !$0.done }.count }
+                circleTile(icon: "person.2.fill", title: "Trusted circle",
+                           sub: circle.isEmpty ? "No one yet" : plural(tasks, "light task"),
+                           stack: Array(circle.prefix(4))) { store.go(.trusted) }
+                circleTile(icon: "lock.fill", title: "Volunteer code",
+                           sub: store.prefs.publicCode ? "On · \(PUBLIC_CODE)" : "Off") { store.go(.volunteerCode) }
             }
-            .glassCard(padding: 12)
-
         }
-        .navigationTitle("People")
+        .navigationTitle("Family")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("Add people") { invite = true }.font(.app(16, .semibold)) }
         }
         .sheet(isPresented: $invite) { InviteSheet(tier: .main) }
         .sheet(item: $pending) { p in PendingInviteSheet(p: p) }
-        .sheet(isPresented: $circleOpen) { CircleSheet() }
     }
 }
 
 extension PeopleView {
+    // One big jar per person: the family at a glance.
+    func jarTile(_ p: Person) -> some View {
+        let ts = store.mine(p.id), left = ts.filter { !$0.done }
+        let u = left.filter(\.urgent).count, h = store.load(p.id)
+        return Button { if p.invited { pending = p } else { store.go(.person(p.id)) } } label: {
+            VStack(spacing: 6) {
+                Jar(who: p.id, width: 96).opacity(p.invited ? 0.45 : 1)
+                    .frame(height: 118)
+                HStack(spacing: 5) {
+                    Avatar(p: p, size: 20)
+                    Text(p.name).font(.app(16, .semibold)).foregroundStyle(Color.ink)
+                }
+                Group {
+                    if p.invited { Text("Invited") }
+                    else if ts.isEmpty { Text("No tasks yet") }
+                    else if left.isEmpty { Text("All done") }
+                    else { Text("\(left.count) to do · \(h)h") }
+                }
+                .font(.meta).foregroundStyle(Color.muted)
+                HStack(spacing: 5) {
+                    if u > 0 && !p.invited {
+                        Text("\(u) urgent").font(.app(12, .semibold)).foregroundStyle(Color.amber)
+                            .padding(.horizontal, 8).padding(.vertical, 3).background(Color.amber.opacity(0.12), in: .capsule)
+                    }
+                    if p.remote { RemoteTag() }
+                }
+                .frame(minHeight: 20)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(.white.opacity(p.invited ? 0.4 : 0.78), in: .rect(cornerRadius: 22))
+            .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color(hex: 0x13315d, p.invited ? 0.25 : 0.06), style: .init(lineWidth: 1.2, dash: p.invited ? [5, 4] : [])))
+            .contentShape(.rect)
+        }
+        .buttonStyle(Pressable())
+    }
+
+    func circleTile(icon: String, title: String, sub: String, stack: [Person] = [], action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    ZStack { Circle().fill(Color.blueTint); Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundStyle(Color.shoalBlue) }
+                        .frame(width: 36, height: 36)
+                    Spacer()
+                    if !stack.isEmpty { HStack(spacing: -6) { ForEach(stack) { Avatar(p: $0, size: 22) } } }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                    Text(sub).font(.meta).foregroundStyle(Color.muted).lineLimit(1)
+                }
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .background(.white.opacity(0.78), in: .rect(cornerRadius: 22))
+            .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color(hex: 0x13315d, 0.06)))
+            .contentShape(.rect)
+        }
+        .buttonStyle(Pressable())
+    }
+
     func circleRow(icon: String? = nil, letter: String? = nil, title: String, sub: String, badge: String? = nil, stack: [Person] = [], action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {

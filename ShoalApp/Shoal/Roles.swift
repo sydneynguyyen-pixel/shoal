@@ -377,6 +377,24 @@ struct TrustedView: View {
             }
             .padding(.top, 8)
 
+            if let n = store.thankNotes.first(where: { $0.from == "you" && $0.to == "nora" }) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        Image("avatar-you").resizable().scaledToFill().frame(width: 28, height: 28).clipShape(.circle)
+                        Text("\(FAMILY) says thank you").font(.app(15, .semibold)).foregroundStyle(Color.ink)
+                        Spacer()
+                        Text("Just now").font(.meta).foregroundStyle(Color.muted)
+                    }
+                    if let img = n.image {
+                        PhotoFill(image: Image(uiImage: img), height: 220)
+                    }
+                    if let b = n.body { Text("“\(b)”").font(.title(20)).foregroundStyle(Color.navy).fixedSize(horizontal: false, vertical: true) }
+                    if let v = n.voice { VoicePill(clip: v) }
+                }
+                .glassCard(padding: 14)
+                .transition(.opacity)
+            }
+
             VStack(spacing: 0) {
                 ForEach(yours) { t in
                     if t.id != yours.first?.id { RowSep() }
@@ -772,11 +790,10 @@ struct TourStep { let tab: Int; let t: String; let d: String }
 let TOUR = [
     TourStep(tab: 0, t: "Welcome to Shoal", d: "A quick look around before you start. It takes about 30 seconds."),
     TourStep(tab: 0, t: "This is Home", d: "Start here each day: what's urgent, who finished what, and how the week looks."),
-    TourStep(tab: 0, t: "Everyone's jars", d: "Each person has a jar. Every stone is a task, and its glow shows where that task stands."),
-    TourStep(tab: 0, t: "Updates", d: "The bell at the top. When someone finishes a task or asks for help, you'll see it there."),
-    TourStep(tab: 1, t: "My jar", d: "Just your tasks. Check one off when it's done, or hand it to someone else."),
-    TourStep(tab: 2, t: "People", d: "Invite family, add friends and neighbors, or share a volunteer code."),
-    TourStep(tab: 4, t: "Settings", d: "Stone colors, reminders, and your account. You can replay this tour here too."),
+    TourStep(tab: 0, t: "Who's carrying what", d: "Each person has a jar. Every stone is a task. Pebble spots when one jar gets heavy."),
+    TourStep(tab: 0, t: "Up top", d: "Help, your updates, and your settings."),
+    TourStep(tab: 1, t: "Family", d: "Everyone helping, your trusted circle, and volunteers."),
+    TourStep(tab: 2, t: "Thanks", d: "Say thank you with a photo or a voice note."),
 ]
 
 extension Store {

@@ -4,111 +4,83 @@ struct HandoffView: View {
     @Environment(Store.self) private var store
     var id: String
     var step: Int?
-    @State private var picked: Set<String> = []
-    @State private var unassigned = false
     @State private var note = ""
     @State private var byPebble = false
     @State private var started = false
 
+    @State private var pick: String?      // a person's id, or "all"
+    @State private var once = true
+
     var body: some View {
         if let t = store.task(id) {
             let s = step.flatMap { t.steps.indices.contains($0) ? t.steps[$0] : nil }
-            let options = store.people.filter { $0.id != t.who }
-            let able = options.filter { store.canTake($0, t) }
-            let all = able.count > 1 && able.allSatisfy { picked.contains($0.id) }
-            let target = picked.count == 1 ? store.person(picked.first) : nil
-            let label = unassigned ? "Leave it unassigned" : picked.isEmpty ? "Pick someone"
-                : target.map { "Send request to \($0.name)" } ?? (all ? "Ask everyone" : "Ask \(picked.count) people")
-            let pick = store.pebblePick(t)
+            let able = store.people.filter { $0.id != t.who && store.canTake($0, t) }
+            let suggested = store.pebblePick(t)?.p
+            let ordered = (suggested.map { [$0] } ?? []) + able.filter { $0.id != suggested?.id }
+            let target = pick.flatMap { $0 == "all" ? nil : store.person($0) }
+            let owned = t.who != nil && s == nil
+            let label = pick == nil ? "Pick someone" : pick == "all" ? "Ask everyone" : "Ask \(target?.name ?? "")"
 
             Page {
-                Text(s != nil ? "Ask for help with a step" : t.who != nil ? "Hand it off" : "Find someone")
+                Text(s != nil ? "Get help with a step" : owned ? "Hand off" : "Find someone")
                     .font(.title()).foregroundStyle(Color.navy)
-                Text(s.map { "Just “\($0.n)”. The rest of the task stays with \(t.who == "you" ? "you" : store.name(t.who))." }
-                     ?? "Ask one person, a few, or everyone. The first to say yes takes it, and the task moves to their jar.")
-                    .font(.body15).foregroundStyle(Color.muted)
 
                 HStack(spacing: 14) {
                     t.stone(base: 28).frame(width: 40)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(t.n).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
-                        HStack(spacing: 5) {
-                            if let p = store.person(t.who) { Avatar(p: p, size: 16) }
-                            Text("\(t.who == nil ? "Unassigned" : store.name(t.who)) · \(t.dueLabel)").font(.meta).foregroundStyle(Color.muted)
-                        }
+                        Text(s?.n ?? t.n).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                        Text(t.dueLabel.capFirst).font(.meta).foregroundStyle(Color.muted)
                     }
                     Spacer()
                 }
                 .glassCard(radius: 18, padding: 12)
 
-                if let pick {
+                if owned {
                     HStack(spacing: 10) {
-                        Image("pebble_offer_open_hands").resizable().scaledToFit().frame(width: 30, height: 30)
-                        (Text(pick.p.name).bold() + Text(" has \(pick.why).")).font(.app(13)).foregroundStyle(Color.ink)
-                        Spacer()
-                        if !picked.contains(pick.p.id) {
-                            Button("Ask \(pick.p.name)") { picked = [pick.p.id]; unassigned = false }.font(.app(13.5, .semibold))
-                        }
+                        choice("Just this once", t.who == "you" ? "Stays in your jar" : "Stays in \(store.name(t.who))'s jar", on: once) { once = true }
+                        choice("From now on", "Moves to their jar", on: !once) { once = false }
                     }
-                    .pearl(radius: 16, padding: 12)
+                    .padding(.top, 4)
                 }
 
+                Text("Who").font(.app(14, .semibold)).foregroundStyle(Color.sectionInk).padding(.top, 8).padding(.horizontal, 4)
                 VStack(spacing: 0) {
-                    if able.count > 1 {
-                        row(selected: all, enabled: true, action: {
-                            picked = all ? [] : Set(able.map(\.id)); unassigned = false
-                        }) {
-                            HStack(spacing: -10) { ForEach(able.prefix(3)) { Avatar(p: $0, size: 24) } }.frame(width: 52, alignment: .leading)
-                            label2("Everyone who can", "\(able.count) people · first yes takes it")
-                        }
-                        Divider()
-                    }
-                    ForEach(options) { p in
-                        let ok = able.contains(p)
+                    ForEach(ordered) { p in
                         let n = store.mine(p.id).filter { !$0.done }.count
-                        row(selected: picked.contains(p.id), enabled: ok, action: {
-                            if picked.contains(p.id) { picked.remove(p.id) } else { picked.insert(p.id) }
-                            unassigned = false
-                        }) {
-                            Avatar(p: p, size: 38).frame(width: 52, alignment: .leading)
-                            label2(p.name, ok ? "\(plural(n, "task"))\(p.remote ? " · remote" : "")\(p.tier == .trusted ? " · gets a text" : "")"
-                                   : store.openTo(t).contains(p.tier) ? "Needs someone close by" : p.tier == .kid ? "Kid tasks only" : "Light tasks only")
+                        row(on: pick == p.id) { pick = p.id } content: {
+                            Avatar(p: p, size: 38)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text(p.name).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                                    if p.id == suggested?.id {
+                                        Text("Pebble's pick").font(.app(11.5, .semibold)).foregroundStyle(Color.pearlInk)
+                                            .padding(.horizontal, 7).padding(.vertical, 2).background(Color.pearlInk.opacity(0.1), in: .capsule)
+                                    }
+                                }
+                                Text("\(plural(n, "task"))\(p.remote ? " · far away" : "")").font(.meta).foregroundStyle(Color.muted)
+                            }
                         }
-                        if p.id != options.last?.id { Divider() }
-                    }
-                    if t.who != nil && s == nil {
                         Divider()
-                        row(selected: unassigned, enabled: true, box: false, action: { unassigned.toggle(); if unassigned { picked = [] } }) {
-                            Stone(state: .open, w: .medium, base: 26).frame(width: 52, alignment: .leading)
-                            label2("Unassigned", "Glows white for whoever is free")
+                    }
+                    if able.count > 1 {
+                        row(on: pick == "all") { pick = "all" } content: {
+                            HStack(spacing: -14) { ForEach(able.prefix(2)) { Avatar(p: $0, size: 26) } }.frame(width: 38, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Anyone who can").font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                                Text("First yes takes it").font(.meta).foregroundStyle(Color.muted)
+                            }
                         }
                     }
                 }
                 .glassCard(padding: 8)
 
-                HStack {
-                    (Text("Note ").font(.app(14, .semibold)).foregroundStyle(Color.sectionInk) + Text("optional").font(.meta).foregroundStyle(Color.muted))
-                    Spacer()
-                    if store.pebbleOn && !byPebble {
-                        PearlChip(label: "Write it for me") { note = store.pebbleNote(t, step: s?.n); byPebble = true }
-                    }
-                }
-                .padding(.top, 10).padding(.horizontal, 4)
+                Text("Note").font(.app(14, .semibold)).foregroundStyle(Color.sectionInk).padding(.top, 8).padding(.horizontal, 4)
                 TextField("Anything they should know?", text: $note, axis: .vertical)
-                    .lineLimit(3...6).font(.body15)
+                    .lineLimit(2...5).font(.body15)
                     .padding(14)
                     .background(.white.opacity(0.85), in: .rect(cornerRadius: 16))
                     .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color(hex: 0xdde1e6)))
-                if byPebble { Text("Pebble wrote this. It names the task and the date, never health details.").font(.app(12)).foregroundStyle(Color.pearlInk) }
-
-                if let target {
-                    Text(target.tier == .main && !target.remote ? "\(target.name) gets it in the app." : "We'll text \(target.name).").font(.meta).foregroundStyle(Color.muted)
-                        .frame(maxWidth: .infinity)
-                } else if picked.count > 1 {
-                    let texts = picked.filter { id in store.person(id).map { $0.tier != .main || $0.remote } ?? false }.count
-                    Text("\(store.names(store.people.map(\.id).filter { picked.contains($0) })) each get the request\(texts == 0 ? "" : texts == 1 ? " (one gets a text)" : " (\(texts) get a text)"). Once someone says yes, the rest are told it's covered.").font(.meta).foregroundStyle(Color.muted)
-                        .multilineTextAlignment(.center).frame(maxWidth: .infinity)
-                }
+                if byPebble { Text("Written by Pebble. Edit anything.").font(.app(12)).foregroundStyle(Color.pearlInk).padding(.horizontal, 4) }
             }
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden()
@@ -121,53 +93,63 @@ struct HandoffView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                Button(label) { send(t) }
-                    .buttonStyle(PrimaryButton(enabled: unassigned || !picked.isEmpty))
-                    .disabled(!unassigned && picked.isEmpty)
-                    .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 6)
-                    .background(LinearGradient(colors: [Color(hex: 0xf0f7ff, 0), Color(hex: 0xf0f7ff, 0.95)], startPoint: .top, endPoint: .center))
+                VStack(spacing: 6) {
+                    if let target {
+                        Text(target.tier == .main && !target.remote ? "\(target.name) gets it in the app" : "We'll text \(target.name)")
+                            .font(.app(12.5)).foregroundStyle(Color.muted)
+                    }
+                    Button(label) { send(t, able: able) }
+                        .buttonStyle(PrimaryButton(enabled: pick != nil))
+                        .disabled(pick == nil)
+                }
+                .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 6)
+                .background(LinearGradient(colors: [Color(hex: 0xf0f7ff, 0), Color(hex: 0xf0f7ff, 0.95)], startPoint: .top, endPoint: .center))
             }
             .onAppear {
-                // Coming from one of Pebble's suggestions, its pick is already made.
+                // Pebble picks someone and writes the note, so most hand-offs are one tap.
                 guard !started else { return }
                 started = true
-                if let p = store.handPick { picked = [p]; store.handPick = nil }
+                if let p = store.handPick { pick = p; store.handPick = nil } else { pick = suggested?.id }
+                if store.pebbleOn { note = store.pebbleNote(t, step: s?.n); byPebble = true }
+                if !owned { once = false }
             }
         }
     }
 
-    private func send(_ t: CareTask) {
-        if unassigned {
-            store.leaveOpen(id)
-        } else {
-            let order = store.people.map(\.id).filter { picked.contains($0) }
-            store.sendHandoff(id, to: order, note: note, step: step, byPebble: byPebble)
-        }
+    private func send(_ t: CareTask, able: [Person]) {
+        guard let pick else { return }
+        let to = pick == "all" ? able.map(\.id) : [pick]
+        store.sendHandoff(id, to: to, note: note, step: step, byPebble: byPebble, once: once)
         store.back()
     }
 
-    private func label2(_ a: String, _ b: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(a).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
-            Text(b).font(.meta).foregroundStyle(Color.muted)
+    private func choice(_ a: String, _ b: String, on: Bool, _ act: @escaping () -> Void) -> some View {
+        Button { withAnimation(.snappy) { act() } } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(a).font(.app(15, .semibold)).foregroundStyle(on ? Color.shoalBlue : Color.ink)
+                Text(b).font(.app(12.5)).foregroundStyle(Color.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(.white.opacity(on ? 0.95 : 0.55), in: .rect(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(on ? Color.shoalBlue : Color(hex: 0xdde1e6), lineWidth: on ? 2 : 1))
         }
+        .buttonStyle(Pressable())
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func row<C: View>(selected: Bool, enabled: Bool, box: Bool = true, action: @escaping () -> Void, @ViewBuilder _ c: () -> C) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                c()
+    private func row<C: View>(on: Bool, _ action: @escaping () -> Void, @ViewBuilder content: () -> C) -> some View {
+        Button { withAnimation(.snappy) { action() } } label: {
+            HStack(spacing: 12) {
+                content()
                 Spacer()
-                if box { CheckBox(on: selected) } else {
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(.system(size: 22))
-                        .foregroundStyle(selected ? Color.shoalBlue : Color(hex: 0xc4c8ce))
-                }
+                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 22))
+                    .foregroundStyle(on ? Color.shoalBlue : Color(hex: 0xc4c8ce))
             }
             .padding(.horizontal, 8).padding(.vertical, 10)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(!enabled).opacity(enabled ? 1 : 0.4)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

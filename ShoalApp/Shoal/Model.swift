@@ -90,6 +90,7 @@ struct Handoff: Hashable {
     var note: String
     var status = Status.pending
     var all = false          // asked everyone who can take it
+    var once = false         // just this once: the task (and its stone) stay with the owner
     var taker: String?       // who answered
     var when = ""
     var why = ""
@@ -115,6 +116,7 @@ struct CareTask: Identifiable, Hashable {
     var why = ""
     var open: [Tier]?       // who can help; nil means the default for its size
     var handoff: Handoff?
+    var cover: String?      // someone covering it just this once
 
     var urgent: Bool { kind == .once && !done && daysFromToday(date) <= 2 }
     var state: StoneState {

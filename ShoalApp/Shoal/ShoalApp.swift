@@ -30,8 +30,8 @@ struct ShoalApp: App {
         s.onboarded = true
         switch url.host() {
         case "care": s.tab = 0; s.paths[0] = [.care(nurse: false)]
-        case "myjar": s.tab = 1; s.paths[1] = []
-        case "task": s.tab = 1; s.paths[1] = [.task(url.lastPathComponent)]
+        case "myjar": s.tab = 0; s.paths[0] = [.myJar]
+        case "task": s.tab = 0; s.paths[0] = [.myJar, .task(url.lastPathComponent)]
         default: s.tab = 0
         }
     }
@@ -48,19 +48,20 @@ struct RootView: View {
         @Bindable var store = store
         return TabView(selection: $store.tab) {
             Tab("Home", image: "tab-home", value: 0) { stack(0) { HomeView() } }
-            Tab("My jar", image: "tab-jar", value: 1) { stack(1) { MyJarView() } }
-            Tab("People", image: "tab-people", value: 2) { stack(2) { PeopleView() } }
+            Tab("Family", image: "tab-people", value: 1) { stack(1) { PeopleView() } }
+            Tab("Thanks", image: "tab-heart", value: 2) { stack(2) { ThanksView() } }
             if store.pebbleOn {
                 Tab("Pebble", image: "tab-pebble", value: 3) { stack(3) { PebbleView() } }
             }
-            Tab("Settings", image: "tab-settings", value: 4) { stack(4) { SettingsView() } }
         }
+        .environment(\.symbolVariants, .none)
         .overlay(alignment: .top) {
             if let t = store.toast, store.sheetToasts == 0 { ToastView(text: t).padding(.top, 4) }
         }
         .overlay { if let i = store.tourStep { TourOverlay(i: i) } }
         .fullScreenCover(isPresented: $store.kitSetup) { KitSetupView() }
         .fullScreenCover(item: $store.role) { RoleView(role: $0) }
+        .sheet(item: $store.thankAfter) { ThankAskSheet(ask: $0) }
     }
 
     private func stack<V: View>(_ i: Int, @ViewBuilder _ root: () -> V) -> some View {
@@ -84,8 +85,11 @@ struct RootView: View {
                 case .recapSettings: RecapSettingsView()
                 case .notifications: NotificationsView()
                 case .volunteerCode: VolunteerCodeView()
+                case .trusted: TrustedCircleView()
                 case .thanks: ThanksView()
                 case .inviteText: InviteTextView()
+                case .myJar: MyJarView()
+                case .settings: SettingsView()
                 }
             }
         }
@@ -94,6 +98,7 @@ struct RootView: View {
 
 // A scrolling page on the app's soft background.
 struct Page<Content: View>: View {
+    var sky = false
     @ViewBuilder var content: Content
     var body: some View {
         ScrollView {
@@ -101,7 +106,7 @@ struct Page<Content: View>: View {
                 .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 40)
         }
         .scrollIndicators(.hidden)
-        .background(AppBackground())
+        .background { if sky { SkyBackground() } else { AppBackground() } }
     }
 }
 
@@ -137,6 +142,8 @@ struct TaskLine: View {
                 } else if t.handoff?.pending == true {
                     Text("Asked").font(.app(12, .semibold)).foregroundStyle(Color.shoalBlue)
                         .padding(.horizontal, 8).padding(.vertical, 3).background(Color.blueTint, in: .capsule)
+                } else if t.remote {
+                    RemoteTag()
                 }
             }
             .padding(.vertical, 11).frame(minHeight: 60).contentShape(.rect)
@@ -147,8 +154,8 @@ struct TaskLine: View {
 
     private var line: String {
         var s = showWho ? (t.who == nil ? "Unassigned · " : "\(store.name(t.who)) · ") : ""
+        if let c = t.cover, !t.done { s += "\(store.name(c)) covering · " }
         s += t.done ? (t.doneAt ?? "Done") : t.dueLabel
-        if t.remote { s += " · remote" }
         return s
     }
 }

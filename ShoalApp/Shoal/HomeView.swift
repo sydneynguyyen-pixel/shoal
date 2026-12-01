@@ -2,69 +2,131 @@ import SwiftUI
 
 struct HomeView: View {
     @Environment(Store.self) private var store
-    @State private var notesOpen = false
     @State private var stackOpen = false
 
     var body: some View {
         let urgent = store.active.filter(\.urgent).sorted { $0.date < $1.date }
-        let finished = store.tasks.first { $0.done && $0.doneAt != nil && $0.who != "you" && !store.thanked.contains($0.id) && !store.dismissed.contains($0.id) }
-        Page {
-            HStack {
-                ShoalMark(s: 30)
-                Spacer()
-                Button { notesOpen = true } label: {
-                    Image("icon-bell").resizable().frame(width: 22, height: 22).foregroundStyle(Color.navy)
-                        .frame(width: 44, height: 44)
-                        .overlay(alignment: .topTrailing) {
-                            if !urgent.isEmpty || finished != nil {
-                                Circle().fill(Color(hex: 0xf2b84b)).frame(width: 10, height: 10)
-                                    .overlay(Circle().strokeBorder(.white, lineWidth: 2)).offset(x: -10, y: 10)
-                            }
-                        }
+        Page(sky: true) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(TODAY.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                        .font(.app(13, .medium)).foregroundStyle(Color.navy.opacity(0.65))
+                    Text("Good morning").font(.title(30)).foregroundStyle(Color.navy)
                 }
-                .accessibilityLabel("Notifications")
+                Spacer()
+                HStack(spacing: 2) {
+                    headButton("questionmark.circle", "Help") { store.go(.resources) }
+                    headButton("bell", "Notifications", dot: store.unseenCount) { store.go(.notifications) }
+                    Button { store.go(.settings) } label: {
+                        Avatar(p: store.person("you"), size: 34).frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Settings")
+                }
             }
-            .padding(.bottom, 2)
+            .padding(.top, 6).padding(.bottom, 8)
 
-            Text(TODAY.formatted(.dateTime.weekday(.wide).month(.wide).day()).uppercased())
-                .font(.app(11, .semibold)).tracking(0.88).foregroundStyle(Color.muted)
-            Text("Good morning").font(.title(28)).foregroundStyle(Color.navy).padding(.bottom, 6)
-
-            // The urgent task leads the page. Finished tasks wait in the bell.
             NoteStack(urgent: urgent, finished: nil, open: $stackOpen)
 
             SetupCard()
 
-            // A new account sees just the next step; the jars and widgets come in once there are tasks.
+            // A new account sees just the next step; the week and jars come in once there are tasks.
             if !store.tasks.isEmpty {
-            let jarW: CGFloat = store.mainPeople.count > 4 ? 330 / CGFloat(store.mainPeople.count) : 76
-            HStack(alignment: .top, spacing: 0) {
-                ForEach(store.mainPeople) { p in
+                LoadCard()
+                JarTile()
+                WeekCard()
+                if store.kit == true { KitLine() }
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func headButton(_ icon: String, _ label: String, dot: Int = 0, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) {
+            Image(systemName: icon).font(.system(size: 21, weight: .regular)).foregroundStyle(Color.navy)
+                .frame(width: 44, height: 44)
+                .overlay(alignment: .topTrailing) {
+                    if dot > 0 {
+                        Text("\(dot)").font(.app(11, .bold)).foregroundStyle(.white).monospacedDigit()
+                            .frame(minWidth: 18, minHeight: 18).background(Color.amber, in: .capsule)
+                            .overlay(Capsule().strokeBorder(.white, lineWidth: 1.5)).offset(x: -2, y: 4)
+                    }
+                }
+        }
+        .accessibilityLabel(dot > 0 ? "\(label), \(dot) new" : label)
+    }
+}
+
+// Who's carrying what: everyone's jar, and Pebble's one idea for evening it out.
+struct LoadCard: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        let ppl = store.mainPeople
+        let jarW: CGFloat = ppl.count > 4 ? 300 / CGFloat(ppl.count) : 62
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Who's carrying what").font(.app(16, .semibold)).foregroundStyle(Color.ink)
+            HStack(alignment: .bottom, spacing: 0) {
+                ForEach(ppl) { p in
                     Button { store.go(.person(p.id)) } label: {
-                        VStack(spacing: 3) {
+                        VStack(spacing: 4) {
                             Jar(who: p.id, width: jarW, lit: store.kit == true ? store.glow.lit : 1)
-                            Text(p.name).font(.app(13.5, .semibold)).foregroundStyle(Color.ink).padding(.top, 2)
-                            let n = store.mine(p.id).filter { !$0.done }.count
-                            Text(p.invited ? "Invited" : n > 0 ? "\(n) to do" : store.mine(p.id).isEmpty ? "No tasks yet" : "All done").font(.app(12)).foregroundStyle(Color.muted)
+                            Text(p.id == "you" ? "You" : p.name).font(.app(13, .semibold)).foregroundStyle(Color.ink)
+                            let h = store.load(p.id)
+                            Text(p.invited ? "Invited" : "\(h) hr").font(.app(12)).monospacedDigit()
+                                .foregroundStyle(h > p.cap ? Color.amber : Color.muted)
                         }
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(Pressable())
+                    .accessibilityLabel("\(p.name), \(store.load(p.id)) hours this week")
                 }
             }
-            .padding(.vertical, 10)
-
-            HStack(spacing: 12) {
-                JarTile()
-                if store.kit == true { KitTile() } else { PeopleTile() }
-            }
-
-
-            WeekCard()
+            if let s = store.evenOut {
+                HStack(spacing: 10) {
+                    Image("pebble_offer_open_hands").resizable().scaledToFit().frame(width: 30, height: 30)
+                    (Text(s.from.isEmpty ? "" : s.from == "you" ? "Your jar is heavy. " : "\(store.name(s.from))'s jar is heavy. ") + Text(s.p.name).bold() + Text(s.from.isEmpty ? " has room for “\(s.task.n)”." : " could take “\(s.task.n)”."))
+                        .font(.app(14)).foregroundStyle(Color.ink).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Button("Ask") { store.handPick = s.p.id; store.go(.handoff(s.task.id, step: nil)) }
+                        .font(.app(14, .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 14).frame(height: 32).background(Color.shoalBlue, in: .capsule)
+                }
+                .pearl(radius: 16, padding: 10)
             }
         }
-        .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $notesOpen) { NotesSheet(urgent: urgent, finished: finished) }
+        .homeTile()
+    }
+}
+
+// The physical kit, as one quiet line. It speaks up only when a stone needs moving or charging.
+struct KitLine: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        let out = store.stones.filter(\.out).count
+        let move = store.moveStones.first
+        HStack(spacing: 12) {
+            Image(systemName: "shippingbox").font(.system(size: 17)).foregroundStyle(Color.navy)
+                .frame(width: 36, height: 36).background(Color.blueTint, in: .circle)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Home kit").font(.app(15, .semibold)).foregroundStyle(Color.ink)
+                if let move, let t = store.task(move.key) {
+                    Text("Move the \(t.w.label.lowercased()) stone to \(store.name(move.value))'s jar").font(.app(13, .semibold)).foregroundStyle(Color.amber)
+                } else {
+                    Text(out > 0 ? "\(plural(out, "stone")) needs charging" : "\(store.stones.count) stones · all in place")
+                        .font(.app(13)).foregroundStyle(out > 0 ? Color.amber : Color.muted)
+                }
+            }
+            Spacer(minLength: 4)
+            if let move {
+                Button("Done") { withAnimation(.snappy) { _ = store.moveStones.removeValue(forKey: move.key) }; store.say("Stone paired to \(store.name(move.value))") }
+                    .font(.app(14, .semibold)).foregroundStyle(Color.shoalBlue)
+            } else {
+                Chevron()
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(.white.opacity(0.6), in: .rect(cornerRadius: 20))
+        .contentShape(.rect)
+        .onTapGesture { store.go(.kit) }
     }
 }
 
@@ -117,20 +179,19 @@ struct TileTop: View {
 struct JarTile: View {
     @Environment(Store.self) private var store
     var body: some View {
-        let all = store.mine("you"), left = all.filter { !$0.done }, urg = left.filter(\.urgent).count
-        Button { store.tab = 1 } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                TileTop(label: "Your jar")
-                Spacer(minLength: 14)
-                HStack(spacing: 10) {
-                    KitRing(f: all.isEmpty ? 0 : Double(all.count - left.count) / Double(all.count), size: 46, line: 4, tint: Color.shoalBlue)
-                    Text("\(left.count)").font(.app(34, .semibold)).tracking(-0.7).monospacedDigit().foregroundStyle(Color.ink)
+        let all = store.mine("you"), left = all.filter { !$0.done }.sorted { $0.date < $1.date }, urg = left.filter(\.urgent).count
+        Button { store.go(.myJar) } label: {
+            HStack(spacing: 14) {
+                KitRing(f: all.isEmpty ? 0 : Double(all.count - left.count) / Double(all.count), size: 48, line: 4, tint: Color.shoalBlue)
+                    .overlay(Text("\(left.count)").font(.app(17, .semibold)).monospacedDigit().foregroundStyle(Color.ink))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Your jar").font(.app(16, .semibold)).foregroundStyle(Color.ink)
+                    Text(left.isEmpty ? "Nothing left" : "Next: \(left[0].n)").foregroundStyle(urg > 0 ? Color.amber : Color.muted)
+                        .font(.app(13.5)).lineLimit(1)
                 }
-                (Text(left.count == 1 ? "task to do" : "tasks to do").foregroundStyle(Color.muted)
-                 + (urg > 0 ? Text(" · ") .foregroundStyle(Color.muted) + Text("\(urg) urgent").foregroundStyle(Color.amber) : Text("")))
-                    .font(.app(12.5)).padding(.top, 4)
+                Spacer(minLength: 4)
+                Chevron()
             }
-            .frame(minHeight: 118, alignment: .top)
             .homeTile()
         }
         .buttonStyle(Pressable())
@@ -256,67 +317,6 @@ struct NoteStack: View {
         .contentShape(.rect)
         .onTapGesture(perform: action)
         .contextMenu { Button("Clear", systemImage: "xmark", action: clear) }
-    }
-}
-
-// The bell: everything waiting on you, in one list.
-struct NotesSheet: View {
-    @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    var urgent: [CareTask]
-    var finished: CareTask?
-    var body: some View {
-        let asks = store.tasks.filter { $0.handoff?.pending == true && !$0.done }
-        NavigationStack {
-            List {
-                if !urgent.isEmpty {
-                    Section("Urgent") {
-                        ForEach(urgent) { t in
-                            Button { dismiss(); store.go(.task(t.id)) } label: {
-                                HStack(spacing: 12) {
-                                    t.stone(base: 26).frame(width: 36)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(t.n).font(.app(15, .semibold)).foregroundStyle(Color.ink)
-                                        Text("\(t.dueLabel) · \(store.name(t.who))").font(.meta).foregroundStyle(Color.muted)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .listRowBackground(Color.white.opacity(0.92))
-                }
-                if let f = finished, let p = store.person(f.who) {
-                    Section("Finished") {
-                        HStack(spacing: 12) {
-                            Avatar(p: p, size: 32)
-                            Text("\(p.name) finished \(f.n)").font(.app(15)).foregroundStyle(Color.ink)
-                            Spacer()
-                            Button("Thank") { store.thanked.insert(f.id); store.say("Sent \(p.name) a thank-you") }
-                                .font(.app(14, .semibold)).foregroundStyle(Color.thanks).buttonStyle(.borderless)
-                        }
-                    }
-                    .listRowBackground(Color.white.opacity(0.92))
-                }
-                if !asks.isEmpty {
-                    Section("Waiting on an answer") {
-                        ForEach(asks) { t in
-                            Button { dismiss(); store.go(.task(t.id)) } label: {
-                                Text(t.n).font(.app(15)).foregroundStyle(Color.ink)
-                            }
-                        }
-                    }
-                    .listRowBackground(Color.white.opacity(0.92))
-                }
-                if urgent.isEmpty && finished == nil && asks.isEmpty {
-                    Text("You're all caught up.").font(.body15).foregroundStyle(Color.muted)
-                }
-            }
-            .scrollContentBackground(.hidden)   // white frost instead of the grey sheet glass
-            .navigationTitle("Notifications").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
-        .presentationBackground { Rectangle().fill(.white.opacity(0.72)).background(.ultraThinMaterial) }
-        .presentationDetents([.medium, .large])
     }
 }
 

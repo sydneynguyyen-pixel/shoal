@@ -118,83 +118,200 @@ let RESOURCES: [String: Resource] = [
         gentle: true),
 ]
 
+// How-to answers about Shoal itself. "Show me" takes you there.
+struct HowTo: Identifiable {
+    let id: String
+    let q: String
+    let icon: String
+    let steps: [String]
+    let go: @MainActor (Store) -> Void
+}
+
+@MainActor let HOWTOS: [HowTo] = [
+    HowTo(id: "handoff", q: "Hand off a task", icon: "arrow.left.arrow.right",
+          steps: ["Open the task from your jar.", "Tap Hand off and pick who.", "Choose just this once, or from now on."],
+          go: { $0.paths[0] = []; $0.tab = 0; $0.go(.myJar) }),
+    HowTo(id: "add", q: "Add family or a neighbor", icon: "person.badge.plus",
+          steps: ["Go to Family.", "Tap Add people for family.", "Or open Trusted circle for neighbors and friends."],
+          go: { $0.paths[1] = []; $0.tab = 1 }),
+    HowTo(id: "thank", q: "Say thank you", icon: "heart",
+          steps: ["Go to Thanks.", "Tap Thank next to someone who helped.", "Add a photo, a voice note or a few words."],
+          go: { $0.paths[2] = []; $0.tab = 2 }),
+    HowTo(id: "new", q: "Add a new task", icon: "plus.circle",
+          steps: ["Name the task.", "Pick a size: small, medium or big.", "Shoal suggests who has room."],
+          go: { $0.paths[0] = []; $0.tab = 0; $0.go(.newTask) }),
+]
+
+struct CareContact: Identifiable {
+    let id: String, name: String, role: String, when: String, line: String, tint: UInt32
+}
+
+let CARE_TEAM: [CareContact] = [
+    CareContact(id: "ana", name: "Ana", role: "Nurse", when: "Tue & Fri", line: "(408) 555-0139", tint: 0x418ef3),
+    CareContact(id: "rosa", name: "Rosa", role: "Social worker", when: "Weekdays", line: "(408) 555-0167", tint: 0x8a6fd6),
+    CareContact(id: "dr", name: "Dr. Patel", role: "Hospice doctor", when: "Via hospice", line: HOSPICE.line, tint: 0x3aa58a),
+]
+
 struct ResourcesView: View {
     @Environment(Store.self) private var store
     @Environment(\.openURL) private var openURL
     @State private var open: Resource?
+    @State private var how: HowTo?
     @State private var planning = false
 
     var body: some View {
         let call = CallAction(store: store, openURL: openURL)
         Page {
-            pageTitle("Help and resources", sub: "People to call, and trusted places to learn more. Everyone in the family sees this page.")
+            Text("Help").font(.title(32)).foregroundStyle(Color.navy)
 
-            SectionH(text: "Call any time")
-            VStack(spacing: 0) {
-                callRow("phone", HOSPICE.name, "\(HOSPICE.line) · day or night") { call(HOSPICE.name, HOSPICE.line) }
-                RowSep()
-                callRow("person", "Rosa, social worker", "Weekdays · money and paperwork") { call("Rosa", "(408) 555-0167") }
-                RowSep()
-                callRow("heart", "Ana, hospice nurse", "Visits Tuesday and Friday") { call("Ana", "(408) 555-0139") }
-            }
-            .glassCard(padding: 12)
-
-            SectionH(text: "Support")
-            VStack(spacing: 0) {
-                topicRow(RESOURCES["grief"]!)
-                RowSep()
-                topicRow(RESOURCES["money"]!)
-            }
-            .glassCard(padding: 12)
-
-            SectionH(text: "Planning ahead")
-            if planning {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("If \(LOVED) dies at home, call hospice first, not 911.").font(.app(17, .semibold)).foregroundStyle(Color.ink)
-                    Text("Take the time you need. When you're ready, call Valley Hospice at **\(HOSPICE.line)**. A nurse will come and help with what comes next.")
-                        .font(.body15).foregroundStyle(Color.ink)
-                    Text("Calling 911 can mean paramedics try to revive \(LOVED), which may go against \(LOVED)'s wishes.")
-                        .font(.meta).foregroundStyle(Color.muted)
-                    Button("Call hospice") { call(HOSPICE.name, HOSPICE.line) }.buttonStyle(PrimaryButton()).padding(.top, 4)
+            // 1. The one thing to find fast.
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Image(systemName: "cross.case.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 42, height: 42).background(.white.opacity(0.18), in: .circle)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Worried about \(LOVED)?").font(.app(18, .semibold)).foregroundStyle(.white)
+                        Text("\(HOSPICE.name) · day or night").font(.app(14)).foregroundStyle(.white.opacity(0.8))
+                    }
                 }
-                .glassCard()
+                Button { call(HOSPICE.name, HOSPICE.line) } label: {
+                    Label("Call \(HOSPICE.line)", systemImage: "phone.fill").font(.app(16, .semibold)).foregroundStyle(Color.navy)
+                        .frame(maxWidth: .infinity).frame(height: 48).background(.white, in: .capsule)
+                }
+                .buttonStyle(Pressable())
+                Text("Call hospice first, not 911.").font(.app(13)).foregroundStyle(.white.opacity(0.75))
+            }
+            .padding(18)
+            .background(LinearGradient(colors: [Color(hex: 0x1d4f97), Color(hex: 0x16457f)], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 24))
+            .shadow(color: Color(hex: 0x16457f, 0.25), radius: 16, y: 8)
+
+            // 2. Care team as faces.
+            SectionH(text: "Care team")
+            HStack(spacing: 10) {
+                ForEach(CARE_TEAM) { c in
+                    Button { call(c.name, c.line) } label: {
+                        VStack(spacing: 6) {
+                            Text(String(c.name.replacingOccurrences(of: "Dr. ", with: "").prefix(1)))
+                                .font(.app(22, .semibold)).foregroundStyle(Color(hex: c.tint))
+                                .frame(width: 54, height: 54).background(Color(hex: c.tint, 0.12), in: .circle)
+                                .overlay(alignment: .bottomTrailing) {
+                                    Image(systemName: "phone.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                                        .frame(width: 22, height: 22).background(Color.shoalBlue, in: .circle)
+                                        .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                                }
+                            Text(c.name).font(.app(15, .semibold)).foregroundStyle(Color.ink)
+                            Text(c.role).font(.app(12.5)).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.85)
+                            Text(c.when).font(.app(12)).foregroundStyle(Color.muted.opacity(0.8))
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 14)
+                        .background(.white.opacity(0.78), in: .rect(cornerRadius: 22))
+                        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color(hex: 0x13315d, 0.06)))
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(Pressable())
+                    .accessibilityLabel("Call \(c.name), \(c.role)")
+                }
+            }
+
+            // 3. Using Shoal.
+            SectionH(text: "How do I…")
+            VStack(spacing: 0) {
+                ForEach(HOWTOS) { h in
+                    if h.id != HOWTOS.first?.id { RowSep() }
+                    Button { how = h } label: {
+                        HStack(spacing: 12) {
+                            iconDot(h.icon, size: 34)
+                            Text(h.q).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                            Spacer(minLength: 4)
+                            Chevron()
+                        }
+                        .padding(.vertical, 9).contentShape(.rect)
+                    }
+                    .buttonStyle(Pressable())
+                }
+                RowSep()
+                Button { store.startTour() } label: {
+                    HStack(spacing: 12) {
+                        iconDot("sparkles", size: 34)
+                        Text("Take the tour").font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                        Spacer(minLength: 4)
+                        Text("1 min").font(.meta).foregroundStyle(Color.muted)
+                        Chevron()
+                    }
+                    .padding(.vertical, 9).contentShape(.rect)
+                }
+                .buttonStyle(Pressable())
+            }
+            .glassCard(padding: 12)
+
+            // 4. Support for the family.
+            SectionH(text: "Support")
+            HStack(spacing: 10) {
+                supportTile(RESOURCES["grief"]!, "Grief support")
+                supportTile(RESOURCES["money"]!, "Paying for things")
+            }
+
+            // 5. Planning ahead, folded until someone is ready.
+            if planning {
+                SectionH(text: "Planning ahead")
                 VStack(spacing: 0) {
                     topicRow(RESOURCES["after"]!)
                     RowSep()
                     topicRow(RESOURCES["funeral"]!)
                 }
                 .glassCard(padding: 12)
-                Button("Fold this section away") { withAnimation(.snappy) { planning = false } }
-                    .font(.app(14.5, .semibold)).foregroundStyle(Color.muted).frame(maxWidth: .infinity).padding(.top, 4)
+                Button("Fold away") { withAnimation(.snappy) { planning = false } }
+                    .font(.app(14.5, .semibold)).foregroundStyle(Color.muted).frame(maxWidth: .infinity)
             } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    Eyebrow(text: "A gentle note")
-                    Text("This part is about the end of life: what to do when \(LOVED) dies, and planning a funeral. Open it when you feel ready. You can fold it away again any time.")
-                        .font(.body15).foregroundStyle(Color.ink)
-                    Text("Rosa can also walk the family through it, in person or on the phone.").font(.meta).foregroundStyle(Color.muted)
-                    HStack(spacing: 10) {
-                        Button("Open this section") { withAnimation(.snappy) { planning = true } }.buttonStyle(PrimaryButton())
-                        Button("Talk to Rosa") { call("Rosa", "(408) 555-0167") }.buttonStyle(GhostButton())
+                Button { withAnimation(.snappy) { planning = true } } label: {
+                    HStack(spacing: 12) {
+                        iconDot("leaf", tint: Color(hex: 0x5b7a6a), size: 34)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Planning ahead").font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                            Text("End of life and after. Open when ready.").font(.meta).foregroundStyle(Color.muted)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.muted)
                     }
-                    .padding(.top, 4)
+                    .contentShape(.rect)
                 }
-                .glassCard()
+                .buttonStyle(Pressable())
+                .glassCard(padding: 14)
             }
+
+            // 6. Anything else.
+            Button { store.tab = 3 } label: {
+                HStack(spacing: 12) {
+                    Image("pebble_think_01").resizable().scaledToFit().frame(width: 44, height: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Still stuck?").font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                        Text("Ask Pebble anything").font(.meta).foregroundStyle(Color.muted)
+                    }
+                    Spacer(minLength: 4)
+                    Text("Ask").font(.app(14, .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 16).frame(height: 34).background(Color.shoalBlue, in: .capsule)
+                }
+                .pearl(radius: 20, padding: 14)
+            }
+            .buttonStyle(Pressable())
+            .padding(.top, 8)
         }
         .sheet(item: $open) { ResourceSheet(r: $0) }
+        .sheet(item: $how) { HowSheet(h: $0) }
     }
 
-    private func callRow(_ icon: String, _ t: String, _ m: String, _ a: @escaping () -> Void) -> some View {
-        HStack(spacing: 12) {
-            iconDot(icon)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(t).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
-                Text(m).font(.meta).foregroundStyle(Color.muted)
+    private func supportTile(_ r: Resource, _ title: String) -> some View {
+        Button { open = r } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                iconDot(r.icon, size: 34)
+                Text(title).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
             }
-            Spacer(minLength: 4)
-            pill("Call", filled: false, action: a)
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .background(.white.opacity(0.78), in: .rect(cornerRadius: 22))
+            .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color(hex: 0x13315d, 0.06)))
+            .contentShape(.rect)
         }
-        .padding(.vertical, 10)
+        .buttonStyle(Pressable())
     }
 
     private func topicRow(_ r: Resource) -> some View {
@@ -211,6 +328,34 @@ struct ResourcesView: View {
             .padding(.vertical, 10).contentShape(.rect)
         }
         .buttonStyle(Pressable())
+    }
+}
+
+struct HowSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var h: HowTo
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                iconDot(h.icon, size: 40)
+                Text(h.q).font(.title(24)).foregroundStyle(Color.navy)
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(h.steps.enumerated()), id: \.offset) { i, st in
+                    HStack(alignment: .top, spacing: 12) {
+                        Text("\(i + 1)").font(.app(14, .semibold)).foregroundStyle(Color.shoalBlue)
+                            .frame(width: 26, height: 26).background(Color.blueTint, in: .circle)
+                        Text(st).font(.body15).foregroundStyle(Color.ink).padding(.top, 3)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            Button("Show me") { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { h.go(store) } }
+                .buttonStyle(PrimaryButton())
+        }
+        .padding(24)
+        .presentationDetents([.height(330)])
     }
 }
 
@@ -392,137 +537,176 @@ struct RecapSettingsView: View {
 struct NoteItem: Identifiable {
     enum Kind { case urgent, request, done, meds, thanks, visit
         var badge: String { switch self {
-            case .urgent: "Urgent"; case .request: "Handoff request"; case .done: "Finished"
+            case .urgent: "Urgent"; case .request: "Hand-off"; case .done: "Finished"
             case .meds: "Dose given"; case .thanks: "Thank-you"; case .visit: "Nurse visit" } }
         var icon: String { switch self {
             case .urgent: "exclamationmark"; case .request: "arrow.left.arrow.right"; case .done: "checkmark"
             case .meds: "pills"; case .thanks: "heart.fill"; case .visit: "cross.case" } }
     }
+    struct Act { var label: String; var primary = false; var run: () -> Void }
     let id: String
     var kind: Kind
     var when: String
+    var today = true
     var who: Person?
     var task: CareTask?
     var n: String
     var m: String
-    var cta: String?
     var needs = false
-    var action: (() -> Void)?
+    var acts: [Act] = []
+    var open: (() -> Void)?
 }
 
 struct NotificationsView: View {
     @Environment(Store.self) private var store
-    @State private var review: Request?
+    @State private var thanking: String?
 
     var body: some View {
         let list = items
-        let needs = list.filter(\.needs), updates = list.filter { !$0.needs }
+        let needs = list.filter(\.needs), rest = list.filter { !$0.needs }
         Page {
             pageTitle("Notifications")
             if list.isEmpty {
-                Text("You're all caught up.").font(.body15).foregroundStyle(Color.muted)
+                Text("You're all caught up.").font(.body15).foregroundStyle(Color.muted).padding(.top, 20)
             }
-            if !needs.isEmpty {
-                SectionH(text: "Needs you")
-                ForEach(needs) { row($0).glassCard(padding: 12) }
-            }
-            if !updates.isEmpty {
-                SectionH(text: "Updates")
-                VStack(spacing: 0) {
-                    ForEach(Array(updates.enumerated()), id: \.element.id) { k, n in
-                        if k > 0 { RowSep() }
-                        row(n)
-                    }
-                }
-                .glassCard(padding: 12)
-            }
+            section("Needs you", needs)
+            section("Today", rest.filter(\.today))
+            section("Earlier", rest.filter { !$0.today })
             Button("Choose what you get") { store.go(.recapSettings) }
                 .font(.app(14.5, .semibold)).foregroundStyle(Color.shoalBlue).frame(maxWidth: .infinity).padding(.top, 8)
         }
-        .confirmationDialog(review.map { "Take “\($0.n)”?" } ?? "", isPresented: Binding(get: { review != nil }, set: { if !$0 { review = nil } }), titleVisibility: .visible, presenting: review) { r in
-            Button("I'll take it") { store.answer(r, yes: true) }
-            Button("I can't right now") { store.answer(r, yes: false) }
-            Button("Not now", role: .cancel) {}
-        } message: { r in Text(r.note) }
+        .onDisappear { store.seenNotes.formUnion(list.map(\.id)) }
+        .fullScreenCover(item: Binding(get: { thanking.map { IdBox(id: $0) } }, set: { thanking = $0?.id })) { ThankFlow(to: $0.id) }
+    }
+
+    @ViewBuilder private func section(_ title: String, _ list: [NoteItem]) -> some View {
+        if !list.isEmpty {
+            SectionH(text: title)
+            VStack(spacing: 0) {
+                ForEach(Array(list.enumerated()), id: \.element.id) { k, n in
+                    if k > 0 { RowSep() }
+                    row(n)
+                }
+            }
+            .glassCard(padding: 12)
+        }
     }
 
     private func row(_ n: NoteItem) -> some View {
-        Button { n.action?() } label: {
-            HStack(spacing: 12) {
-                ZStack(alignment: .bottomTrailing) {
-                    Group {
-                        if let t = n.task { t.stone(base: 24).frame(width: 40, height: 40).background(Color.white.opacity(0.6), in: .circle) }
-                        else if let p = n.who { Avatar(p: p, size: 40) }
-                        else { iconDot(n.kind.icon, size: 40) }
-                    }
-                    if n.who != nil { Image(systemName: n.kind.icon).font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+        let unread = !store.seenNotes.contains(n.id)
+        return HStack(alignment: .top, spacing: 12) {
+            ZStack(alignment: .bottomTrailing) {
+                Group {
+                    if let t = n.task { t.stone(base: 24).frame(width: 40, height: 40).background(Color.white.opacity(0.6), in: .circle) }
+                    else if let p = n.who { Avatar(p: p, size: 40) }
+                    else { iconDot(n.kind.icon, size: 40) }
+                }
+                if n.task == nil {
+                    Image(systemName: n.kind.icon).font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
                         .frame(width: 18, height: 18)
                         .background(n.kind == .thanks ? Color.thanks : n.kind == .urgent ? Color.amber : Color.shoalBlue, in: .circle)
                         .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
                         .offset(x: 3, y: 3)
-                        .accessibilityLabel(n.kind.badge) }
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(n.n).font(.app(15, .semibold)).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
-                    Text(n.m).font(.app(14)).foregroundStyle(Color.muted).multilineTextAlignment(.leading)
-                    Text(n.when).font(.app(12.5)).foregroundStyle(Color.muted)
-                }
-                Spacer(minLength: 4)
-                if let c = n.cta {
-                    Text(c).font(.app(14, .semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 14).frame(height: 32).background(Color.shoalBlue, in: .capsule)
+                        .accessibilityLabel(n.kind.badge)
                 }
             }
-            .padding(.vertical, 8).contentShape(.rect)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(n.n).font(.app(15, unread ? .semibold : .medium)).foregroundStyle(Color.ink).multilineTextAlignment(.leading)
+                    Spacer(minLength: 4)
+                    Text(n.when).font(.app(12.5)).foregroundStyle(Color.muted).fixedSize()
+                    if unread { Circle().fill(Color.shoalBlue).frame(width: 8, height: 8).accessibilityLabel("New") }
+                }
+                if !n.m.isEmpty {
+                    Text(n.m).font(.app(14)).foregroundStyle(Color.muted).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                if !n.acts.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(Array(n.acts.enumerated()), id: \.offset) { _, a in
+                            Button {
+                                store.seenNotes.insert(n.id)
+                                withAnimation(.snappy) { a.run() }
+                            } label: {
+                                Text(a.label).font(.app(14, .semibold))
+                                    .foregroundStyle(a.primary ? .white : Color.shoalBlue)
+                                    .padding(.horizontal, 14).frame(height: 34)
+                                    .background(a.primary ? Color.shoalBlue : Color.blueTint, in: .capsule)
+                            }
+                            .buttonStyle(Pressable())
+                        }
+                    }
+                    .padding(.top, 6)
+                }
+            }
         }
-        .buttonStyle(Pressable())
-        .disabled(n.action == nil)
+        .padding(.vertical, 10)
+        .contentShape(.rect)
+        .onTapGesture { store.seenNotes.insert(n.id); n.open?() }
+        .accessibilityElement(children: .contain)
     }
 
     private var items: [NoteItem] {
         var out: [NoteItem] = []
         for r in store.requests {
-            out.append(NoteItem(id: "rq\(r.id)", kind: .request, when: "Today", who: store.person(r.from),
-                                n: "\(store.name(r.from)) asked you to take “\(r.n)”", m: r.note, cta: "Review", needs: true) { review = r })
+            out.append(NoteItem(id: "rq\(r.id)", kind: .request, when: "8:40 AM", who: store.person(r.from),
+                                n: "\(store.name(r.from)) asked you to take “\(r.n)”", m: r.note, needs: true,
+                                acts: [.init(label: "Take it", primary: true) { store.answer(r, yes: true) },
+                                       .init(label: "Not this time") { store.answer(r, yes: false) }]))
         }
         for t in store.active.filter(\.urgent).prefix(2) {
+            let mine = t.who == "you" || t.who == nil
             out.append(NoteItem(id: "u\(t.id)", kind: .urgent, when: "Now", task: t, n: "\(t.n) is \(t.dueLabel)",
-                                m: t.who == nil ? "No one has it yet" : t.who == "you" ? "You have it" : "\(store.name(t.who)) has it",
-                                cta: "Open", needs: t.who == "you" || t.who == nil) { store.go(.task(t.id)) })
+                                m: t.who == nil ? "No one has it yet" : t.who == "you" ? "It's yours" : "\(store.name(t.who)) has it",
+                                needs: mine,
+                                acts: t.who == nil ? [.init(label: "Take it", primary: true) { store.take(t.id) },
+                                                      .init(label: "Find someone") { store.pebbleHandoff(t.id) }]
+                                     : t.who == "you" ? [.init(label: "Hand off") { store.pebbleHandoff(t.id) }] : [],
+                                open: { store.go(.task(t.id)) }))
         }
         for t in store.tasks where t.handoff != nil && t.handoff?.pending == false {
             let h = t.handoff!, ok = h.status == .accepted
-            out.append(NoteItem(id: "h\(t.id)", kind: ok ? .done : .request, when: "Today", who: store.person(h.who),
+            out.append(NoteItem(id: "h\(t.id)", kind: ok ? .done : .request, when: h.when.isEmpty ? "Today" : h.when, who: store.person(h.who),
                                 n: ok ? "\(store.name(h.who)) said yes to “\(t.n)”" : "\(store.name(h.who)) can't take “\(t.n)”",
-                                m: ok ? "Everyone can see it's with them now" : h.why, cta: "Open", needs: !ok) { store.go(.task(t.id)) })
+                                m: ok ? (h.once ? "Covering it this time" : "It's in \(store.name(h.who))'s jar now") : h.why, needs: !ok,
+                                acts: ok ? [.init(label: "Say thanks") { thanking = h.who }] : [.init(label: "Ask someone else", primary: true) { store.pebbleHandoff(t.id) }],
+                                open: { store.go(.task(t.id)) }))
         }
-        for v in store.visits where v.done && !v.note.isEmpty {
-            out.append(NoteItem(id: "v\(v.id)", kind: .visit, when: fmtDate(v.at), n: "Ana checked in after the visit", m: v.note))
+        for t in store.tasks where t.handoff?.pending == true && !t.done {
+            out.append(NoteItem(id: "p\(t.id)", kind: .request, when: "Just now", task: t, n: "Waiting on \(store.name(t.handoff?.who))",
+                                m: "“\(t.n)”", acts: [.init(label: "Cancel") { store.cancelHandoff(t.id) }], open: { store.go(.task(t.id)) }))
+        }
+        for t in store.tasks where t.done && t.doneAt != nil && t.who != "you" && t.who != nil {
+            let thanked = store.thanked.contains(t.id)
+            let when = t.doneAt!.components(separatedBy: ",")[0]
+            out.append(NoteItem(id: "f\(t.id)", kind: .done, when: when, today: when == "Just now" || when.hasSuffix("M"), who: store.person(t.who),
+                                n: "\(store.name(t.who)) finished “\(t.n)”", m: thanked ? "You said thanks" : "", needs: false,
+                                acts: thanked ? [] : [.init(label: "Say thanks", primary: true) { store.thanked.insert(t.id); thanking = t.who }],
+                                open: { store.go(.task(t.id)) }))
         }
         for d in store.doses.sorted(by: { $0.at > $1.at }).filter({ id in store.meds.first { $0.id == id.med }?.prn == true }).prefix(2) {
             let m = store.meds.first { $0.id == d.med }!, open = store.careUnlocked
             let by = d.by == "you" ? "You" : store.name(d.by), at = d.at.formatted(date: .omitted, time: .shortened)
-            out.append(NoteItem(id: "d\(d.id)", kind: .meds, when: d.at.formatted(.relative(presentation: .named)).capFirst, who: store.person(d.by),
-                                n: open ? "\(by) gave \(m.amt) of \(m.name.lowercased()) at \(at)" : "\(by) logged a dose at \(at)",
-                                m: open ? "Next dose okay after \(d.at.addingTimeInterval(Double(m.every) * 3600).formatted(date: .omitted, time: .shortened))" : "Unlock the care page to see it") { store.go(.care(nurse: false)) })
+            out.append(NoteItem(id: "d\(d.id)", kind: .meds, when: at, today: Calendar.current.isDateInToday(d.at), who: store.person(d.by),
+                                n: open ? "\(by) gave \(m.amt) of \(m.name.lowercased())" : "\(by) logged a dose",
+                                m: open ? "Next dose okay after \(d.at.addingTimeInterval(Double(m.every) * 3600).formatted(date: .omitted, time: .shortened))" : "",
+                                open: { store.go(.care(nurse: false)) }))
         }
-        for t in store.tasks where t.done && t.doneAt != nil && t.who != "you" && t.who != nil {
-            let thanked = store.thanked.contains(t.id)
-            out.append(NoteItem(id: "f\(t.id)", kind: .done, when: t.doneAt!.components(separatedBy: ",")[0], who: store.person(t.who),
-                                n: "\(store.name(t.who)) finished “\(t.n)”", m: thanked ? "You said thanks" : "Tap to say thanks") {
-                if thanked { store.go(.task(t.id)) } else { store.thanked.insert(t.id); store.say("Sent \(store.name(t.who)) a thank-you") }
-            })
+        for v in store.visits where v.done && !v.note.isEmpty {
+            out.append(NoteItem(id: "v\(v.id)", kind: .visit, when: fmtDate(v.at), today: false, n: "Ana checked in after the visit", m: v.note))
         }
         let others = store.people.filter { $0.id != "you" && !$0.invited }
         if store.prefs.little, let a = others.count > 1 ? others[1] : others.first {
-            out.append(NoteItem(id: "t1", kind: .thanks, when: "Today", who: a, n: "\(a.name) thanked you", m: "“Thanks for covering the pharmacy call. I owe you one.”"))
+            out.append(NoteItem(id: "t1", kind: .thanks, when: "9:15 AM", who: a, n: "\(a.name) thanked you", m: "“Thanks for covering the pharmacy call. I owe you one.”",
+                                open: { store.tab = 2 }))
         }
         if store.prefs.little, let b = others.first {
-            out.append(NoteItem(id: "t2", kind: .thanks, when: "Yesterday", who: b, n: "\(b.name) sent you a heart", m: "For picking up groceries"))
+            out.append(NoteItem(id: "t2", kind: .thanks, when: "Yesterday", today: false, who: b, n: "\(b.name) sent you a heart", m: "For picking up groceries"))
         }
         return out
     }
 }
+
+private struct IdBox: Identifiable { let id: String }
 
 // MARK: - Volunteer code
 

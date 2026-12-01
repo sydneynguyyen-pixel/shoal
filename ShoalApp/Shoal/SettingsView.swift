@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var redo = false
     @State private var signOut = false
     @State private var roles = false
+    @State private var dev = false
 
     var body: some View {
         @Bindable var store = store
@@ -24,18 +25,11 @@ struct SettingsView: View {
                 }
             }
             Section("Family") {
-                row("Help and resources", "Hospice line, grief support, what to do after a death") { store.go(.resources) }
                 row("Care page lock", "PIN or Face ID") { careLock = true }
                 row("Family setup", "Redo with Pebble or by hand") { redo = true }
             }
             Section("Together") {
-                row("Thank-yous", "From \(LOVED)'s circle") { store.go(.thanks) }
                 row("Recaps", "Weekly recap on Sundays") { store.go(.recapSettings) }
-                row("Notifications", "Urgent, requests, and thank-yous") { store.go(.notifications) }
-            }
-            Section("Sample notifications") {
-                row("Someone needs help", "Sample in 5 seconds") { sample("ask") }
-                row("A task got done", "Sample in 5 seconds") { sample("done") }
             }
             Section("My jar") {
                 toggleRow("Progress ring", store.ringOn ? "Shows how many tasks are done" : "Asks how your week feels instead", $store.ringOn)
@@ -53,31 +47,51 @@ struct SettingsView: View {
                     row("What Pebble did", store.pebbleLog.isEmpty ? "Nothing yet" : plural(store.pebbleLog.count, "change")) { log = true }
                 }
             }
-            Section("Other views") {
-                row("See Shoal as someone else", "Nurse, trusted circle, public code, kids") { roles = true }
-                row("Invite text", "What someone gets when you add them") { store.go(.inviteText) }
-                row("Take the tour again", "A quick look at each page") { store.startTour() }
-            }
             Section("Account") {
                 Button("Sign out", role: .destructive) { signOut = true }.font(.app(16))
             }
             Section {
-                Picker("Account", selection: Binding(get: { store.sample }, set: { store.useAccount(sample: $0) })) {
-                    Text("New account").tag(false)
-                    Text("Full family").tag(true)
+                Button {
+                    withAnimation(.snappy) { dev.toggle() }
+                } label: {
+                    HStack {
+                        Text("Prototype tools").font(.app(16)).foregroundStyle(Color.muted)
+                        Spacer()
+                        Image(systemName: "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(hex: 0xa3a9b3))
+                            .rotationEffect(.degrees(dev ? 180 : 0))
+                    }
+                    .contentShape(.rect)
                 }
-                .pickerStyle(.segmented)
-                .listRowBackground(Color.clear).listRowInsets(.init())
-                Button("Restart prototype") { restart = true }.font(.app(16))
-            } header: { Text("Testing") } footer: {
-                Text(store.sample ? "Months of tasks, five people and paired stones" : "Just finished onboarding, nothing added yet")
+                .buttonStyle(.plain)
+            }
+            if dev {
+                Section("Sample notifications") {
+                    row("Someone needs help", "Sample in 5 seconds") { sample("ask") }
+                    row("A task got done", "Sample in 5 seconds") { sample("done") }
+                }
+                Section("Other views") {
+                    row("See Shoal as someone else", "Nurse, trusted circle, public code, kids") { roles = true }
+                    row("Invite text", "What someone gets when you add them") { store.go(.inviteText) }
+                    row("Take the tour again", "A quick look at each page") { store.startTour() }
+                }
+                Section {
+                    Picker("Account", selection: Binding(get: { store.sample }, set: { store.useAccount(sample: $0) })) {
+                        Text("New account").tag(false)
+                        Text("Full family").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear).listRowInsets(.init())
+                    Button("Restart prototype") { restart = true }.font(.app(16))
+                } header: { Text("Testing") } footer: {
+                    Text(store.sample ? "Months of tasks, five people and paired stones" : "Just finished onboarding, nothing added yet")
+                }
             }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(AppBackground())
         .navigationTitle("Settings")
-        .onChange(of: store.pebbleOn) { if !store.pebbleOn && store.tab == 3 { store.tab = 4 } }
+        .onChange(of: store.pebbleOn) { if !store.pebbleOn && store.tab == 3 { store.tab = 0 } }
         .sheet(isPresented: $roles) { RoleSheet() }
         .sheet(isPresented: $sees) { SeesView().presentationDetents([.medium]) }
         .sheet(isPresented: $careLock) { CareLockSheet() }
