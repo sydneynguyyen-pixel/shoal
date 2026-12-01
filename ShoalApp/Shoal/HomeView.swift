@@ -307,9 +307,10 @@ struct NoteStack: View {
     @Binding var open: Bool
 
     private struct Note: Identifiable { let id: String; let kind: Int }
+    @State private var reviewing = false
 
     var body: some View {
-        let notes: [Note] = (urgent.first.map { store.dismissed.contains("u" + $0.id) ? [] : [Note(id: "u" + $0.id, kind: 0)] } ?? [])
+        let notes: [Note] = (store.visitNote.map { [Note(id: "v" + $0.id.uuidString, kind: 2)] } ?? []) + (urgent.first.map { store.dismissed.contains("u" + $0.id) ? [] : [Note(id: "u" + $0.id, kind: 0)] } ?? [])
             + (finished.map { [Note(id: $0.id, kind: 1)] } ?? [])
         if !notes.isEmpty {
             let stacked = notes.count > 1 && !open
@@ -341,7 +342,13 @@ struct NoteStack: View {
 
     @ViewBuilder private func banner(_ n: Note) -> some View {
         let warm = Color(hex: 0xf6d27c)
-        if n.kind == 0, let u = urgent.first {
+        if n.kind == 2, let v = store.visitNote {
+            row(tint: nil, title: "\(v.from)'s visit note has \(plural(v.tasks.count, "thing")) to add",
+                body: v.asks.isEmpty ? "Pebble found them. You decide." : "And \(plural(v.asks.count, "thing")) to ask her about",
+                cta: "Review", thumb: AnyView(Image("pebble_offer_open_hands").resizable().scaledToFit().frame(width: 28, height: 28)),
+                action: { reviewing = true }, clear: { store.visitNote = nil })
+                .sheet(isPresented: $reviewing) { VisitNoteSheet() }
+        } else if n.kind == 0, let u = urgent.first {
             row(tint: warm, title: u.n, body: "\(u.dueLabel.prefix(1).uppercased() + u.dueLabel.dropFirst()) · \(store.name(u.who))\(urgent.count > 1 ? " · +\(urgent.count - 1) urgent" : "")",
                 cta: "View", thumb: AnyView(u.stone(base: 24)), action: { store.go(.task(u.id)) }, clear: { store.dismissed.insert(n.id) })
         } else if let f = finished, let p = store.person(f.who) {

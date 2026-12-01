@@ -35,7 +35,7 @@ extension Store {
     func resetExtras() {
         prefs = Prefs(); prefs.publicCode = sample; role = nil; visits = demoVisits()
         careTeam = sample ? demoTeam() : []; skills = sample ? demoSkills() : []; visitQs = sample ? demoQs() : []
-        trustedPaused = false; volJoined = false; volName = ""; tourStep = nil
+        visitNote = nil; trustedPaused = false; volJoined = false; volName = ""; tourStep = nil
     }
 }
 
@@ -161,56 +161,11 @@ struct ResourcesView: View {
     @State private var planning = false
 
     var body: some View {
-        let call = CallAction(store: store, openURL: openURL)
         Page {
             Text("Help").font(.title(32)).foregroundStyle(Color.navy)
 
-            // 1. The one thing to find fast.
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    Image(systemName: "cross.case.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 42, height: 42).background(.white.opacity(0.18), in: .circle)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Worried about \(LOVED)?").font(.app(18, .semibold)).foregroundStyle(.white)
-                        Text("\(HOSPICE.name) · day or night").font(.app(14)).foregroundStyle(.white.opacity(0.8))
-                    }
-                }
-                Button { call(HOSPICE.name, HOSPICE.line) } label: {
-                    Label("Call \(HOSPICE.line)", systemImage: "phone.fill").font(.app(16, .semibold)).foregroundStyle(Color.navy)
-                        .frame(maxWidth: .infinity).frame(height: 48).background(.white, in: .capsule)
-                }
-                .buttonStyle(Pressable())
-                Text("Call hospice first, not 911.").font(.app(13)).foregroundStyle(.white.opacity(0.75))
-            }
-            .padding(18)
-            .background(LinearGradient(colors: [Color(hex: 0x1d4f97), Color(hex: 0x16457f)], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 24))
-            .shadow(color: Color(hex: 0x16457f, 0.25), radius: 16, y: 8)
-
-            // 2. Care team as faces.
-            SectionH(text: "Care team")
-            HStack(spacing: 10) {
-                ForEach(store.careContacts) { c in
-                    Button { call(c.name, c.line) } label: {
-                        VStack(spacing: 6) {
-                            RoleDot(role: .nurse, name: c.name, size: 54)
-                                .overlay(alignment: .bottomTrailing) {
-                                    Image(systemName: "phone.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
-                                        .frame(width: 22, height: 22).background(Color.shoalBlue, in: .circle)
-                                        .overlay(Circle().strokeBorder(.white, lineWidth: 2))
-                                }
-                            Text(c.name).font(.app(15, .semibold)).foregroundStyle(Color.ink)
-                            Text(c.role).font(.app(12.5)).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.85)
-                            Text(c.when).font(.app(12)).foregroundStyle(Color.muted.opacity(0.8))
-                        }
-                        .frame(maxWidth: .infinity).padding(.vertical, 14)
-                        .background(.white.opacity(0.78), in: .rect(cornerRadius: 22))
-                        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color(hex: 0x13315d, 0.06)))
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(Pressable())
-                    .accessibilityLabel("Call \(c.name), \(c.role)")
-                }
-            }
+            // The one thing to find fast.
+            UrgentCalls()
 
             // 3. Using Shoal.
             SectionH(text: "How do I…")
@@ -848,5 +803,93 @@ struct VolunteerAddSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+// MARK: - Something's wrong (from the web, PR #4)
+// One screen, one tap from Home. Hospice first, not 911. No Pebble here.
+
+let PHARMACY = (name: "Rexall Pharmacy", line: "(408) 555-0178")
+
+/// Who to call, at the top of Help.
+struct UrgentCalls: View {
+    @Environment(Store.self) private var store
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let call = CallAction(store: store, openURL: openURL)
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 12) {
+                    Image(systemName: "cross.case.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 42, height: 42).background(.white.opacity(0.18), in: .circle)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Call hospice first").font(.app(19, .semibold)).foregroundStyle(.white)
+                        Text("\(HOSPICE.name) · day or night").font(.app(14)).foregroundStyle(.white.opacity(0.8))
+                    }
+                }
+                Button { call(HOSPICE.name, HOSPICE.line) } label: {
+                    Label("Call \(HOSPICE.line)", systemImage: "phone.fill").font(.app(17, .semibold)).foregroundStyle(Color.navy)
+                        .frame(maxWidth: .infinity).frame(height: 52).background(.white, in: .capsule)
+                }
+                .buttonStyle(Pressable())
+                Text("Not 911. A nurse comes to \(LOVED), the way he wanted.").font(.app(13.5)).foregroundStyle(.white.opacity(0.8))
+            }
+            .padding(18)
+            .background(LinearGradient(colors: [Color(hex: 0x2070d9), Color(hex: 0x13315d)], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 24))
+            .shadow(color: Color(hex: 0x13315d, 0.2), radius: 16, y: 8)
+
+            SectionH(text: "Then")
+            VStack(spacing: 0) {
+                if let n = store.nurse {
+                    contact(AnyView(RoleDot(role: n.role, name: n.name, size: 40)), n.name, n.role.rawValue, fmtPhone(n.phone), text: true)
+                    RowSep()
+                }
+                contact(AnyView(RoleDot(role: .nurse, name: "Dr. Patel", size: 40)), "Dr. Patel", "Hospice doctor · via hospice", HOSPICE.line)
+                RowSep()
+                contact(AnyView(dot("cross.vial")), PHARMACY.name, "Meds and supplies", PHARMACY.line)
+            }
+            .glassCard(padding: 12)
+
+            SectionH(text: "For you")
+            VStack(spacing: 0) {
+                if let r = store.careTeam.first(where: { $0.role == .social }) {
+                    contact(AnyView(RoleDot(role: r.role, name: r.name, size: 40)), r.name, "Social worker", fmtPhone(r.phone), text: true)
+                    RowSep()
+                }
+                contact(AnyView(dot("heart.text.square")), "988 Lifeline", "Call or text, any time", "988", text: true)
+            }
+            .glassCard(padding: 12)
+        }
+    }
+
+    private func dot(_ icon: String) -> some View {
+        Image(systemName: icon).font(.system(size: 16, weight: .medium)).foregroundStyle(Color.shoalBlue)
+            .frame(width: 40, height: 40).background(Color.blueTint, in: .circle)
+    }
+
+    private func contact(_ lead: AnyView, _ name: String, _ sub: String, _ line: String, text: Bool = false) -> some View {
+        let call = CallAction(store: store, openURL: openURL)
+        return HStack(spacing: 12) {
+            lead
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                Text(sub).font(.meta).foregroundStyle(Color.muted).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if text {
+                round("message.fill") { openContact("sms", line, store) }.accessibilityLabel("Text \(name)")
+            }
+            round("phone.fill") { call(name, line) }.accessibilityLabel("Call \(name)")
+        }
+        .padding(.vertical, 10)
+    }
+
+    private func round(_ icon: String, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) {
+            Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.shoalBlue)
+                .frame(width: 40, height: 40).background(Color.blueTint, in: .circle)
+        }
+        .buttonStyle(Pressable())
     }
 }

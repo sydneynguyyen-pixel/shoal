@@ -63,6 +63,7 @@ struct VisitQ: Identifiable, Hashable {
 
 func demoTeam() -> [TeamMember] {[
     TeamMember(id: "ana", name: "Ana", role: .nurse, phone: "4085550139", when: "Tue & Fri", sees: CareRole.nurse.defaults, joined: true),
+    TeamMember(id: "maya", name: "Maya", role: .doula, phone: "4085550184", when: "Wed & Sun", sees: CareRole.doula.defaults, joined: true),
     TeamMember(id: "rosa", name: "Rosa", role: .social, phone: "4085550167", when: "Weekdays", sees: CareRole.social.defaults, joined: true),
 ]}
 
@@ -100,7 +101,7 @@ extension Store {
     var nextVisit: Visit? { visits.first { !$0.done } }
     // Help's care team: who's joined, then the hospice doctor.
     var careContacts: [CareContact] {
-        careTeam.filter(\.joined).prefix(2).map { CareContact(id: $0.id, name: $0.name, role: $0.role == .nurse ? "Nurse" : $0.role.rawValue,
+        careTeam.filter { $0.joined && $0.role != .doula }.prefix(2).map { CareContact(id: $0.id, name: $0.name, role: $0.role == .nurse ? "Nurse" : $0.role.rawValue,
                                                               when: $0.when.isEmpty ? "On call" : $0.when, line: fmtPhone($0.phone), tint: $0.role.tint) }
         + CARE_TEAM.filter { $0.id == "dr" }
     }
@@ -754,5 +755,164 @@ struct QuestionBank: View {
             }
         }
         .glassCard(padding: 14)
+    }
+}
+
+// MARK: - The nurse's visit note becomes tasks (from the web's pebble.js, PR #4)
+// Pebble reads the note for logistics only. Medicine and symptoms stay with the nurse:
+// they show as "ask her about this", never as tasks. Nothing is added until the family says yes.
+
+struct VisitNote: Identifiable {
+    struct Proposed: Identifiable { let id: String; var n: String; var w: Weight; var cat: String; var on = true }
+    let id = UUID()
+    var from: String
+    var text: String
+    var tasks: [Proposed]
+    var asks: [String]
+}
+
+nonisolated(unsafe) private let LOGISTICS: [(keys: [String], n: (String) -> String, cat: String)] = [
+    (["pillow"], { _ in "Get more pillows" }, "there"),
+    (["chux", "pads", "wipes", "gloves"], { _ in "Order more chux pads" }, "paper"),
+    (["call me"], { nurse in "Call \(nurse) tonight" }, "phone"),
+    (["refill", "pharmacy"], { _ in "Pick up the refill" }, "drive"),
+    (["bed", "walker", "commode", "wheelchair"], { _ in "Ask hospice about equipment" }, "phone"),
+]
+private let MEDICAL = ["pain", "breath", "fever", "skin", "sore", "dose", "morphine", "confus", "agitat", "cough", "swallow", "restless"]
+
+extension Store {
+    func readVisitNote(_ text: String) {
+        guard pebbleOn else { return }
+        let sentences = text.split(whereSeparator: { ".!?\n".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        var tasks: [VisitNote.Proposed] = [], asks: [String] = []
+        for s in sentences {
+            let l = s.lowercased()
+            if MEDICAL.contains(where: l.contains) { asks.append(s); continue }
+            if let r = LOGISTICS.first(where: { $0.keys.contains(where: l.contains) }) {
+                let n = r.n(nurseName)
+                if !tasks.contains(where: { $0.n == n }) { tasks.append(.init(id: "vn\(tasks.count)", n: n, w: .small, cat: r.cat)) }
+            }
+        }
+        guard !tasks.isEmpty || !asks.isEmpty else { return }
+        let note = VisitNote(from: nurseName, text: text, tasks: tasks, asks: asks)
+        // It reaches the family a moment later, as a banner on Home.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            withAnimation(.snappy) { visitNote = note }
+            push("\(note.from)'s visit note has \(plural(tasks.count, "thing")) to add", "Pebble found them. Nothing's added until you say yes.")
+        }
+    }
+
+    func acceptVisitNote(_ picked: [VisitNote.Proposed]) {
+        guard let v = visitNote else { return }
+        for (i, t) in picked.enumerated() {
+            let task = CareTask(id: "vn\(tasks.count)\(i)", n: t.n, who: nil, w: t.w, cat: t.cat, kind: .once, date: addDays(1),
+                                notes: "From \(v.from)'s visit note.")
+            tasks.append(task)
+            pebbleDid("Added “\(t.n)” from \(v.from)'s note", undo: nil)
+        }
+        withAnimation(.snappy) { visitNote = nil }
+        say(picked.isEmpty ? "Nothing added" : "Added \(plural(picked.count, "task")). They're in the open pile.")
+    }
+}
+
+struct VisitNoteSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var picks: [VisitNote.Proposed] = []
+    @State private var asked: Set<String> = []
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let v = store.visitNote {
+                    VStack(alignment: .leading, spacing: 18) {
+                        // Her note, as she wrote it.
+                        HStack(alignment: .bottom, spacing: 8) {
+                            RoleDot(role: store.nurse?.role ?? .nurse, name: v.from, size: 30)
+                            Text(v.text).font(.app(15.5)).foregroundStyle(Color.ink)
+                                .padding(.horizontal, 13).padding(.vertical, 9)
+                                .background(Color(hex: 0x13315d, 0.06),
+                                            in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 5, bottomTrailingRadius: 18, topTrailingRadius: 18))
+                            Spacer(minLength: 24)
+                        }
+
+                        if !picks.isEmpty {
+                            HStack(spacing: 8) {
+                                Image("pebble_offer_open_hands").resizable().scaledToFit().frame(width: 26, height: 26)
+                                Text("Add these?").font(.app(17, .semibold)).foregroundStyle(Color.ink)
+                            }
+                            VStack(spacing: 0) {
+                                ForEach($picks) { $t in
+                                    if t.id != picks.first?.id { RowSep() }
+                                    Button { t.on.toggle() } label: {
+                                        HStack(spacing: 12) {
+                                            Image(systemName: t.on ? "checkmark.circle.fill" : "circle").font(.system(size: 22))
+                                                .foregroundStyle(t.on ? Color.shoalBlue : Color.muted.opacity(0.5))
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(t.n).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                                                Text("Small · open to anyone").font(.meta).foregroundStyle(Color.muted)
+                                            }
+                                            Spacer()
+                                        }
+                                        .padding(.vertical, 10).contentShape(.rect)
+                                    }
+                                    .buttonStyle(Pressable())
+                                }
+                            }
+                            .pearl(radius: 20, padding: 12)
+                        }
+
+                        if !v.asks.isEmpty {
+                            Text("Ask \(v.from) about").font(.app(17, .semibold)).foregroundStyle(Color.ink).padding(.top, 4)
+                            VStack(spacing: 0) {
+                                ForEach(v.asks, id: \.self) { a in
+                                    if a != v.asks.first { RowSep() }
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "stethoscope").font(.system(size: 15)).foregroundStyle(Color.shoalBlue)
+                                            .frame(width: 34, height: 34).background(Color.blueTint, in: .circle)
+                                        Text(a).font(.app(15)).foregroundStyle(Color.ink)
+                                        Spacer(minLength: 4)
+                                        if asked.contains(a) {
+                                            Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.shoalBlue)
+                                        } else {
+                                            Button("Ask") {
+                                                store.askVisit("You noted: “\(a)”. What should we do?")
+                                                asked.insert(a)
+                                            }
+                                            .font(.app(14, .semibold)).foregroundStyle(Color.shoalBlue)
+                                            .padding(.horizontal, 14).padding(.vertical, 6).background(Color.blueTint, in: .capsule)
+                                            .buttonStyle(Pressable())
+                                        }
+                                    }
+                                    .padding(.vertical, 10)
+                                }
+                            }
+                            .glassCard(padding: 12)
+                            Text("Medical things stay with \(v.from). Pebble won't make them tasks.").font(.meta).foregroundStyle(Color.muted)
+                        }
+                    }
+                    .padding(16)
+                }
+            }
+            .background(AppBackground())
+            .safeAreaInset(edge: .bottom) {
+                if !picks.isEmpty {
+                    let n = picks.filter(\.on).count
+                    Button(n == 0 ? "Not now" : "Yes, add \(n == 1 ? "it" : "these \(n)")") {
+                        store.acceptVisitNote(picks.filter(\.on)); dismiss()
+                    }
+                    .buttonStyle(PrimaryButton()).padding(.horizontal, 16).padding(.bottom, 8)
+                } else {
+                    Button("Done") { withAnimation(.snappy) { store.visitNote = nil }; dismiss() }
+                        .buttonStyle(PrimaryButton()).padding(.horizontal, 16).padding(.bottom, 8)
+                }
+            }
+            .navigationTitle("\(store.visitNote?.from ?? store.nurseName)'s visit").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Not now") { dismiss() } }
+            }
+        }
+        .onAppear { picks = store.visitNote?.tasks ?? [] }
     }
 }

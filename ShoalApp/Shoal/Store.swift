@@ -126,6 +126,7 @@ final class Store {
     var careTeam: [TeamMember] = demoTeam()   // nurse, doula, aide, social worker (CareTeam.swift)
     var skills: [Skill] = demoSkills()         // medical how-tos the nurse checks
     var visitQs: [VisitQ] = demoQs()           // the family's questions for the next visit
+    var visitNote: VisitNote?                  // Pebble's read of the nurse's last visit note, waiting for a yes
     var trustedPaused = false
     var volJoined = false
     var volName = ""

@@ -5,19 +5,20 @@ import SwiftUI
 // Also the tour (web tour.js), as cards that walk through the tabs.
 
 enum Role: String, Identifiable, CaseIterable {
-    case main, nurse, trusted, publicCode, kid, volunteer
+    case main, nurse, doula, trusted, publicCode, kid, volunteer
     var id: String { rawValue }
-    var who: String { ["main": "You", "nurse": "Ana", "trusted": "Nora", "publicCode": "Anyone", "kid": "Leo", "volunteer": "A volunteer"][rawValue]! }
-    var label: String { ["main": "Main caregiver", "nurse": "Nurse or doula", "trusted": "Trusted circle", "publicCode": "Public code", "kid": "Kid or teen", "volunteer": "Volunteer code"][rawValue]! }
+    var who: String { ["main": "You", "nurse": "Ana", "doula": "Maya", "trusted": "Nora", "publicCode": "Anyone", "kid": "Leo", "volunteer": "A volunteer"][rawValue]! }
+    var label: String { ["main": "Main caregiver", "nurse": "Hospice nurse", "doula": "Doula", "trusted": "Trusted circle", "publicCode": "Public code", "kid": "Kid or teen", "volunteer": "Volunteer code"][rawValue]! }
     var sees: String { [
         "main": "The whole plan, every jar, and the care page.",
         "nurse": "The jars, meds, questions and how-tos. View only.",
+        "doula": "The jars, care notes and questions. View only.",
         "trusted": "Her own tasks and light ones she can pick up. No medical details.",
         "publicCode": "A page anyone with the code can open. No account.",
         "kid": "Their own small jobs, in plain words. Never urgent.",
         "volunteer": "Only tasks the family shares. No names, no address.",
     ][rawValue]! }
-    var img: String? { [.main: "avatar-you", .trusted: "avatar-nora", .nurse: "avatar-ana", .kid: "avatar-leo"][self] }
+    var img: String? { [.main: "avatar-you", .trusted: "avatar-nora", .nurse: "avatar-ana", .doula: "avatar-maya", .kid: "avatar-leo"][self] }
 }
 
 struct Visit: Identifiable, Hashable {
@@ -103,6 +104,7 @@ struct RoleView: View {
             Group {
                 switch role {
                 case .nurse: NurseView()
+                case .doula: NurseView(id: "maya")
                 case .trusted: TrustedView()
                 case .publicCode: PublicView()
                 case .kid: KidView()
@@ -177,6 +179,7 @@ private func taskRow(_ n: String, _ m: String, @ViewBuilder trailing: () -> some
 
 struct NurseView: View {
     @Environment(Store.self) private var store
+    var id: String? = nil   // a doula or aide; the nurse by default
     @State private var visit: Visit?
     @State private var answering: VisitQ?
     @State private var checking: Skill?
@@ -184,7 +187,7 @@ struct NurseView: View {
     @State private var jar: Person?
 
     var body: some View {
-        if let n = store.nurse { content(n) } else {
+        if let n = id.flatMap(store.member) ?? store.nurse { content(n) } else {
             Page { title("No nurse yet", sub: "Add one from Circle first.") }
         }
     }
@@ -203,14 +206,14 @@ struct NurseView: View {
             }
             .padding(.top, 8)
 
-            if let v = store.nextVisit { visitCard(v) }
+            if n.id == store.nurse?.id, let v = store.nextVisit { visitCard(v) }
 
             if n.sees.contains(.jars) { jars }
 
             if n.sees.contains(.questions) {
                 SectionH(text: "Questions", trailing: open > 0 ? "\(open) open" : nil)
                 VStack(alignment: .leading, spacing: 18) {
-                    ForEach(qs) { q in QBubble(q: q, answering: q.answer == nil ? { answering = q } : nil, nurseSide: true) }
+                    ForEach(qs) { q in QBubble(q: q, answering: q.answer == nil && n.id == store.nurse?.id ? { answering = q } : nil, nurseSide: true) }
                     if qs.isEmpty { Text("No questions yet.").font(.meta).foregroundStyle(Color.muted) }
                 }
                 .glassCard(padding: 14)
@@ -461,7 +464,7 @@ struct VisitSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("How was the visit?").font(.title(26)).foregroundStyle(Color.navy)
             Text("The family gets this right away.").font(.meta).foregroundStyle(Color.muted)
-            FlowChips(items: ["Comfortable today", "Ate a little", "Needs more pillows", "Call me tonight"]) { c in
+            FlowChips(items: ["Comfortable today", "Needs more pillows", "Running low on chux pads", "Pain seemed worse at night", "Call me tonight"]) { c in
                 let t = text.trimmingCharacters(in: .whitespaces)
                 text = t.isEmpty ? "\(c)." : "\(t.hasSuffix(".") ? t : t + ".") \(c)."
             }
@@ -473,6 +476,7 @@ struct VisitSheet: View {
                     store.visits[i].done = true
                     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     store.visits[i].note = t.isEmpty ? "Visit done. All okay." : t
+                    store.readVisitNote(store.visits[i].note)
                 }
                 dismiss(); store.say("Sent. The family will see it in notifications.")
             }
