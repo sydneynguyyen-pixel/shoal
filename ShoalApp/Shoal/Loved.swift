@@ -95,6 +95,8 @@ struct LovedCard: View {
 struct LovedView: View {
     @Environment(Store.self) private var store
     @State private var editing: Likes?
+    @State private var member: TeamMember?
+    @State private var adding = false
 
     var body: some View {
         Page {
@@ -135,7 +137,12 @@ struct LovedView: View {
 
             SectionH(text: "Care team")
             VStack(spacing: 0) {
-                teamRow(letter: "A", title: "Ana", sub: "Hospice nurse") { store.go(.care(nurse: true)) }
+                ForEach(store.careTeam) { m in MemberRow(m: m) { member = m }; RowSep() }
+                if store.nurse != nil {
+                    teamRow(icon: "checkmark.seal", title: "Questions and how-tos", sub: "For \(store.nurseName)'s next visit") { store.go(.careTeam) }
+                } else {
+                    teamRow(icon: "plus", title: "Add a nurse, doula or aide", sub: "They get a link. No app needed.") { adding = true }
+                }
                 RowSep()
                 teamRow(icon: "phone", title: "Hospice office", sub: "(408) 555-0199 · day or night") {
                     store.say("Calling hospice, (408) 555-0199")
@@ -146,6 +153,8 @@ struct LovedView: View {
         }
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { l in LikesSheet(id: l.id) }
+        .sheet(item: $member) { MemberSheet(id: $0.id) }
+        .sheet(isPresented: $adding) { ConnectSheet() }
     }
 
     private func teamRow(icon: String? = nil, letter: String? = nil, title: String, sub: String, action: @escaping () -> Void) -> some View {

@@ -220,7 +220,7 @@ struct JarTile: View {
     @Environment(Store.self) private var store
     var body: some View {
         let all = store.mine("you"), left = all.filter { !$0.done }.sorted { $0.date < $1.date }, urg = left.filter(\.urgent).count
-        Button { store.go(.myJar) } label: {
+        Button { store.paths[4] = []; store.tab = 4 } label: {
             HStack(alignment: .center, spacing: 18) {
                 Jar(who: "you", width: 78)
                 VStack(alignment: .leading, spacing: 10) {
@@ -371,6 +371,19 @@ struct NoteStack: View {
         .shadow(color: Color(hex: 0x13315d, 0.12), radius: 12, y: 8)
         .contentShape(.rect)
         .onTapGesture(perform: action)
+        .overlay(alignment: .topTrailing) {
+            Button { withAnimation(.snappy) { clear() } } label: {
+                Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Color(hex: 0x22262e, 0.65))
+                    .frame(width: 22, height: 22)
+                    .background(.white, in: .circle)
+                    .overlay(Circle().strokeBorder(Color(hex: 0x13315d, 0.08)))
+                    .shadow(color: Color(hex: 0x13315d, 0.12), radius: 3, y: 1)
+                    .frame(width: 44, height: 44).contentShape(.rect)   // bigger tap area than it looks
+            }
+            .buttonStyle(Pressable())
+            .offset(x: 14, y: -14)
+            .accessibilityLabel("Dismiss")
+        }
         .contextMenu { Button("Clear", systemImage: "xmark", action: clear) }
     }
 }

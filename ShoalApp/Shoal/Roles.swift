@@ -11,13 +11,13 @@ enum Role: String, Identifiable, CaseIterable {
     var label: String { ["main": "Main caregiver", "nurse": "Nurse or doula", "trusted": "Trusted circle", "publicCode": "Public code", "kid": "Kid or teen", "volunteer": "Volunteer code"][rawValue]! }
     var sees: String { [
         "main": "The whole plan, every jar, and the care page.",
-        "nurse": "Visits, the family's notes, and meds (view only).",
+        "nurse": "The jars, meds, questions and how-tos. View only.",
         "trusted": "Her own tasks and light ones she can pick up. No medical details.",
         "publicCode": "A page anyone with the code can open. No account.",
         "kid": "Their own small jobs, in plain words. Never urgent.",
         "volunteer": "Only tasks the family shares. No names, no address.",
     ][rawValue]! }
-    var img: String? { self == .main ? "avatar-you" : self == .trusted ? "avatar-nora" : nil }
+    var img: String? { [.main: "avatar-you", .trusted: "avatar-nora", .nurse: "avatar-ana", .kid: "avatar-leo"][self] }
 }
 
 struct Visit: Identifiable, Hashable {
@@ -36,11 +36,6 @@ func demoVisits() -> [Visit] {
     return [Visit(id: "v1", at: at(0, 10), home: "mom", done: true, note: "Comfortable today. Ate a little breakfast."),
             Visit(id: "v2", at: at(2, 10), home: "mom"),
             Visit(id: "v3", at: at(4, 14))]
-}
-
-private func whenLabel(_ d: Date) -> String {
-    let day = daysFromToday(d) == 0 ? "Today" : daysFromToday(d) == 1 ? "Tomorrow" : d.formatted(.dateTime.weekday(.wide))
-    return "\(day) · \(d.formatted(date: .omitted, time: .shortened))"
 }
 
 struct RoleSheet: View {
@@ -64,7 +59,7 @@ struct RoleSheet: View {
                                         .frame(width: 36, height: 36).background(Color.blueTint, in: .circle)
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(r == .main ? r.label : "\(r.label) · \(r.who)").font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                                    Text(r == .main ? r.label : "\(r.label) · \(r == .nurse ? store.nurseName : r.who)").font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
                                     Text(r.sees).font(.meta).foregroundStyle(Color.muted)
                                 }
                                 Spacer(minLength: 4)
@@ -124,7 +119,7 @@ struct RoleView: View {
 
     private var bar: some View {
         HStack(spacing: 10) {
-            (Text("Viewing as ") + Text(role.who).bold() + Text(" · \(role.label)"))
+            (Text("Viewing as ") + Text(role == .nurse ? store.nurseName : role.who).bold() + Text(" · \(role.label)"))
                 .font(.app(14)).foregroundStyle(Color.ink).lineLimit(1).minimumScaleFactor(0.85)
             Spacer(minLength: 4)
             Button("Switch") { switching = true }.font(.app(14, .semibold))
@@ -183,94 +178,277 @@ private func taskRow(_ n: String, _ m: String, @ViewBuilder trailing: () -> some
 struct NurseView: View {
     @Environment(Store.self) private var store
     @State private var visit: Visit?
-    @State private var asking = false
+    @State private var answering: VisitQ?
+    @State private var checking: Skill?
+    @State private var log = false
+    @State private var jar: Person?
 
     var body: some View {
-        let next = store.visits.first { !$0.done }
-        let pill = store.tasks.first { $0.n.lowercased().contains("pill") && !$0.notes.isEmpty }?.notes ?? "The pill box is filled on Sundays."
-        Page {
-            title("Hi, Ana", eyebrow: "\(LOVED)'s care team · Hospice nurse")
-            if let v = next {
-                VStack(alignment: .leading, spacing: 8) {
-                    Eyebrow(text: "Next visit")
-                    Text(whenLabel(v.at)).font(.app(18, .semibold)).foregroundStyle(Color.ink)
-                    if let h = v.home {
-                        Label("\(store.name(h)) will be home", systemImage: "house").font(.meta).foregroundStyle(Color.muted)
-                    } else {
-                        Label("No one has said they'll be home yet", systemImage: "exclamationmark.triangle").font(.meta).foregroundStyle(Color(hex: 0x8a5a07))
-                    }
-                    Button("Check in after the visit") { visit = v }.buttonStyle(PrimaryButton()).padding(.top, 4)
-                }
-                .glassCard()
-            }
-
-            SectionH(text: "This week")
-            VStack(spacing: 0) {
-                ForEach(store.visits) { v in
-                    if v.id != store.visits.first?.id { RowSep() }
-                    taskRow(whenLabel(v.at), v.done ? v.note : v.home.map { "\(store.name($0)) will be home" } ?? "No one home yet") {
-                        if v.done { Badge(text: "Done") } else { smallButton("Check in", filled: false) { visit = v } }
-                    }
-                }
-            }
-            .glassCard(padding: 12)
-
-            SectionH(text: "Notes from the family")
-            VStack(spacing: 0) {
-                note("mom", "Morning meds at 8. \(LOVED) takes them with applesauce.")
-                RowSep()
-                note("you", pill)
-                RowSep()
-                note("bill", "The stair rail is loose. Please use the back door.")
-            }
-            .glassCard(padding: 12)
-
-            NavigationLink(value: "care") {
-                HStack(spacing: 12) {
-                    Image(systemName: "cross.case").font(.system(size: 16, weight: .medium)).foregroundStyle(Color.shoalBlue)
-                        .frame(width: 38, height: 38).background(Color.blueTint, in: .circle)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Meds and allergies").font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
-                        Text("View only").font(.meta).foregroundStyle(Color.muted)
-                    }
-                    Spacer(); Chevron()
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(Pressable()).glassCard(padding: 12).padding(.top, 10)
-
-            SectionH(text: "You asked the family for")
-            VStack(spacing: 0) {
-                ForEach(store.nurseAsks, id: \.self) { id in
-                    if let t = store.task(id) {
-                        taskRow(t.n, t.done ? "Done" : t.who.map { "\(store.name($0)) has it" } ?? "Waiting for someone") { EmptyView() }
-                        RowSep()
-                    }
-                }
-                Button { asking = true } label: {
-                    Label("Ask for something", systemImage: "plus").font(.app(15, .semibold)).foregroundStyle(Color.shoalBlue)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12).contentShape(.rect)
-                }
-                .buttonStyle(Pressable())
-            }
-            .glassCard(padding: 12)
-
-            seesNote("Ana sees visit times, the notes the family shares, meds and allergies (view only), and what she's asked for. She doesn't see the family's other tasks or who's doing more.")
+        if let n = store.nurse { content(n) } else {
+            Page { title("No nurse yet", sub: "Add one from Circle first.") }
         }
-        .sheet(item: $visit) { VisitSheet(v: $0) }
-        .sheet(isPresented: $asking) { AskSheet() }
     }
 
-    private func note(_ who: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Avatar(p: store.person(who), size: 32)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(store.name(who)).font(.app(14, .semibold)).foregroundStyle(Color.ink)
-                Text(text).font(.app(14.5)).foregroundStyle(Color.ink)
+    private func content(_ n: TeamMember) -> some View {
+        let qs = store.visitQs.sorted { ($0.answer == nil ? 0 : 1) < ($1.answer == nil ? 0 : 1) }
+        let open = qs.filter { $0.answer == nil }.count
+        return Page {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Hi, \(n.name)").font(.title(32)).foregroundStyle(Color.navy)
+                    Text("\(LOVED)'s care team").font(.body15).foregroundStyle(Color.muted)
+                }
+                Spacer()
+                RoleDot(role: n.role, name: n.name, size: 50)
             }
-            Spacer(minLength: 0)
+            .padding(.top, 8)
+
+            if let v = store.nextVisit { visitCard(v) }
+
+            if n.sees.contains(.jars) { jars }
+
+            if n.sees.contains(.questions) {
+                SectionH(text: "Questions", trailing: open > 0 ? "\(open) open" : nil)
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(qs) { q in QBubble(q: q, answering: q.answer == nil ? { answering = q } : nil, nurseSide: true) }
+                    if qs.isEmpty { Text("No questions yet.").font(.meta).foregroundStyle(Color.muted) }
+                }
+                .glassCard(padding: 14)
+            }
+
+            if n.sees.contains(.meds) && !store.meds.isEmpty {
+                SectionH(text: "Meds", trailing: "Last 24 hr")
+                VStack(spacing: 0) {
+                    ForEach(store.meds) { m in medLine(m); RowSep() }
+                    Button { log = true } label: {
+                        HStack { Text("Full dose log").font(.app(15, .semibold)).foregroundStyle(Color.shoalBlue); Spacer(); Chevron() }
+                            .padding(.vertical, 12).contentShape(.rect)
+                    }
+                    .buttonStyle(Pressable())
+                }
+                .glassCard(padding: 12)
+            }
+
+            if n.sees.contains(.howtos) && n.role.clinical {
+                SectionH(text: "How-tos", trailing: "\(store.skills.filter { $0.checkedBy != nil }.count) of \(store.skills.count) checked")
+                VStack(spacing: 0) {
+                    ForEach(store.skills) { s in
+                        if s.id != store.skills.first?.id { RowSep() }
+                        Button { checking = s } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: s.checkedBy == nil ? "seal" : "checkmark.seal.fill")
+                                    .font(.system(size: 16, weight: .medium)).foregroundStyle(s.checkedBy == nil ? Color.amber : Color.shoalBlue)
+                                    .frame(width: 38, height: 38).background(s.checkedBy == nil ? Color.amber.opacity(0.14) : Color.blueTint, in: .circle)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(s.n).font(.app(15.5, .semibold)).foregroundStyle(Color.ink).lineLimit(1)
+                                    Text(s.checkedBy == nil ? "Needs your check" : "\(s.shown.count) of \(store.mainPeople.count) shown")
+                                        .font(.meta).foregroundStyle(s.checkedBy == nil ? Color.amber : Color.muted)
+                                }
+                                Spacer(minLength: 4)
+                                ShownStack(s: s)
+                                Chevron()
+                            }
+                            .padding(.vertical, 10).contentShape(.rect)
+                        }
+                        .buttonStyle(Pressable())
+                    }
+                }
+                .glassCard(padding: 12)
+            }
+
+            if n.sees.contains(.notes) {
+                NavigationLink(value: "care") {
+                    HStack(spacing: 12) {
+                        Image(systemName: "list.clipboard").font(.system(size: 16, weight: .medium)).foregroundStyle(Color.shoalBlue)
+                            .frame(width: 38, height: 38).background(Color.blueTint, in: .circle)
+                        Text("Care notes and allergies").font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                        Spacer(); Chevron()
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(Pressable()).glassCard(padding: 12).padding(.top, 10)
+            }
+
+            HStack(spacing: 8) {
+                Image(systemName: "eye").font(.system(size: 13)).foregroundStyle(Color.muted)
+                Text("View only. Opened from \(FAMILY)'s text.").font(.app(13.5)).foregroundStyle(Color.muted)
+            }
+            .frame(maxWidth: .infinity).padding(.top, 14)
+        }
+        .sheet(item: $visit) { VisitSheet(v: $0) }
+        .sheet(item: $answering) { AnswerSheet(q: $0) }
+        .sheet(item: $checking) { NurseSkillSheet(id: $0.id) }
+        .sheet(item: $jar) { JarPeekSheet(p: $0) }
+        .sheet(isPresented: $log) { DoseLogSheet(nurse: true) }
+    }
+
+    private func visitCard(_ v: Visit) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Next visit").font(.app(13, .semibold)).foregroundStyle(.white.opacity(0.7))
+                    Text(visitWhen(v.at)).font(.title(24)).foregroundStyle(.white)
+                }
+                Spacer(minLength: 8)
+                if let h = v.home {
+                    VStack(spacing: 4) {
+                        Avatar(p: store.person(h), size: 38).overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                        Text("\(store.name(h)) home").font(.app(12, .semibold)).foregroundStyle(.white.opacity(0.85))
+                    }
+                } else {
+                    Text("No one home yet").font(.app(12.5, .semibold)).foregroundStyle(Color(hex: 0x5a3c05))
+                        .padding(.horizontal, 10).padding(.vertical, 5).background(Color(hex: 0xf6d27c), in: .capsule)
+                }
+            }
+            Button { visit = v } label: {
+                Text("Check in after the visit").font(.app(15, .semibold)).foregroundStyle(Color.navy)
+                    .frame(maxWidth: .infinity, minHeight: 46).background(.white, in: .capsule)
+            }
+            .buttonStyle(Pressable())
+        }
+        .padding(18)
+        .background(LinearGradient(colors: [Color(hex: 0x2070d9), Color(hex: 0x13315d)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: .rect(cornerRadius: 24))
+        .shadow(color: Color(hex: 0x13315d, 0.18), radius: 14, y: 8)
+    }
+
+    // The family's jars, view only: who's carrying the most is who to check on.
+    @ViewBuilder private var jars: some View {
+        let ppl = store.mainPeople.filter { !$0.invited }
+        let w: CGFloat = ppl.count > 4 ? 300 / CGFloat(ppl.count) : 62
+        let heavy = ppl.filter { store.load($0.id) > $0.cap }.max { store.load($0.id) < store.load($1.id) }
+        SectionH(text: "The family", trailing: "This week")
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .bottom, spacing: 0) {
+                ForEach(ppl) { p in
+                    Button { jar = p } label: {
+                        VStack(spacing: 4) {
+                            Jar(who: p.id, width: w)
+                            Text(p.id == "you" ? FAMILY : p.name).font(.app(13, .semibold)).foregroundStyle(Color.ink)
+                            Text("\(store.load(p.id)) hr").font(.app(12)).monospacedDigit()
+                                .foregroundStyle(store.load(p.id) > p.cap ? Color.amber : Color.muted)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(Pressable())
+                }
+            }
+            if let h = heavy {
+                HStack(spacing: 8) {
+                    Image(systemName: "heart.fill").font(.system(size: 13)).foregroundStyle(Color.amber)
+                    Text("\(h.id == "you" ? FAMILY : h.name) is carrying the most. Worth a check-in.")
+                        .font(.app(14)).foregroundStyle(Color.ink)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.amber.opacity(0.1), in: .rect(cornerRadius: 14))
+            }
+        }
+        .glassCard(padding: 14)
+    }
+
+    // A med and its doses since yesterday. Doses closer than the plan allows are flagged.
+    private func medLine(_ m: Med) -> some View {
+        let ds = store.doses.filter { $0.med == m.id && $0.at > Date().addingTimeInterval(-86400) }.sorted { $0.at < $1.at }
+        let who: (String) -> String = { $0 == "you" ? FAMILY : store.name($0) }
+        let gaps = zip(ds, ds.dropFirst()).map { $1.at.timeIntervalSince($0.at) / 3600 }
+        let close = m.prn ? gaps.filter { $0 < Double(m.every) }.min() : nil
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(m.name) \(m.amt)").font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                Spacer()
+                Text(m.prn ? "Every \(m.every) hr as needed" : m.time).font(.meta).foregroundStyle(Color.muted)
+            }
+            if let last = ds.last {
+                Text(m.prn ? "\(plural(ds.count, "dose")) · last \(ago(last.at)) by \(who(last.by))" : "Given \(clock(last.at)) by \(who(last.by))")
+                    .font(.meta).foregroundStyle(Color.muted)
+            } else {
+                Text(m.prn ? "None given" : "Not logged today").font(.meta).foregroundStyle(Color.muted)
+            }
+            if let c = close {
+                Label("2 doses \(String(format: "%g", (c * 2).rounded() / 2)) hr apart. Plan says \(m.every).", systemImage: "exclamationmark.triangle.fill")
+                    .font(.app(13.5, .semibold)).foregroundStyle(Color(hex: 0x8a5d0c))
+                    .padding(.horizontal, 10).padding(.vertical, 6).background(Color(hex: 0xf6d27c, 0.3), in: .capsule)
+            }
         }
         .padding(.vertical, 10)
+    }
+}
+
+struct AnswerSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var q: VisitQ
+    @State private var text = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Avatar(p: store.person(q.by), size: 26)
+                Text(q.by == "you" ? FAMILY : store.name(q.by)).font(.app(14, .semibold)).foregroundStyle(Color.muted)
+            }
+            Text(q.q).font(.title(24)).foregroundStyle(Color.navy)
+            FlowChips(items: ["That's normal now.", "I'll show you at the visit.", "Call me tonight.", "Call hospice if it gets worse."]) { c in
+                let t = text.trimmingCharacters(in: .whitespaces)
+                text = t.isEmpty ? c : "\(t) \(c)"
+            }
+            TextField("Your answer", text: $text, axis: .vertical)
+                .lineLimit(3...6).font(.body15).padding(14)
+                .background(.white.opacity(0.9), in: .rect(cornerRadius: 14))
+            Button("Send to the family") {
+                store.answerVisit(q.id, text.trimmingCharacters(in: .whitespacesAndNewlines))
+                dismiss()
+            }
+            .buttonStyle(PrimaryButton(enabled: !text.trimmingCharacters(in: .whitespaces).isEmpty))
+            .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+            Spacer()
+        }
+        .padding(24)
+        .background(AppBackground())
+        .presentationDetents([.medium, .large])
+    }
+}
+
+// The nurse checks a how-to's steps and marks who they've shown in person.
+struct NurseSkillSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var id: String
+    @State private var steps: [String] = []
+
+    var body: some View {
+        NavigationStack {
+            if let s = store.skill(id) {
+                List {
+                    Section {
+                        ForEach(steps.indices, id: \.self) { i in
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text("\(i + 1)").font(.app(15, .bold)).foregroundStyle(Color.shoalBlue)
+                                TextField("Step", text: $steps[i], axis: .vertical).font(.app(16))
+                            }
+                        }
+                        .onDelete { steps.remove(atOffsets: $0) }
+                        Button { steps.append("") } label: { Label("Add a step", systemImage: "plus") }
+                    } header: { Text("Steps") } footer: { Text("Be exact: how much, how often, what to watch for.") }
+                    Section {
+                        ForEach(store.mainPeople) { p in
+                            Toggle(isOn: Binding(get: { store.skill(id)?.shown.contains(p.id) == true }, set: { _ in store.toggleShown(id, p.id) })) {
+                                HStack(spacing: 10) { Avatar(p: p, size: 28); Text(p.id == "you" ? FAMILY : p.name) }
+                            }
+                            .tint(Color(hex: 0x2070d9))
+                        }
+                    } header: { Text("Shown in person") }
+                    Section {
+                        Button(s.checkedBy == nil ? "Mark steps as checked" : "Save and check again") {
+                            store.checkSkill(id, steps: steps); dismiss()
+                        }
+                        .font(.app(16, .semibold))
+                    }
+                }
+                .navigationTitle(s.n).navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+                .onAppear { if steps.isEmpty { steps = s.steps } }
+            }
+        }
+        .presentationDetents([.large])
     }
 }
 
@@ -327,29 +505,43 @@ struct FlowChips: View {
     }
 }
 
-struct AskSheet: View {
+// One family member's jar for the care team: what's in it, nothing to change.
+struct JarPeekSheet: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    var p: Person
     var body: some View {
+        let ts = store.mine(p.id).sorted { ($0.done ? 1 : 0, $0.date) < ($1.done ? 1 : 0, $1.date) }
+        let left = ts.filter { !$0.done }.count
         NavigationStack {
-            List {
-                Section {
-                    ForEach(["Pick up wound-care supplies", "Be home for the bed delivery", "Get more chux pads", "Call me about pain meds"], id: \.self) { n in
-                        Button(n) {
-                            let id = "ra\(store.tasks.count)\(Int.random(in: 100...999))"
-                            store.tasks.append(CareTask(id: id, n: n, who: nil, w: .small, cat: "drive", kind: .once, date: addDays(2),
-                                                        notes: "Asked by Ana, the hospice nurse."))
-                            store.nurseAsks.append(id)
-                            dismiss(); store.say("Added to the family's open tasks")
+            ScrollView {
+                VStack(spacing: 14) {
+                    Jar(who: p.id, width: 110).padding(.top, 8)
+                    Text("\(plural(left, "task")) left · \(store.load(p.id)) hr this week").font(.app(14)).foregroundStyle(Color.muted)
+                    VStack(spacing: 0) {
+                        ForEach(ts) { t in
+                            if t.id != ts.first?.id { RowSep() }
+                            HStack(spacing: 12) {
+                                t.stone(base: 26).frame(width: 38)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(t.n).font(.app(15, .semibold)).foregroundStyle(t.done ? Color.muted : Color.ink).strikethrough(t.done, color: .muted)
+                                    Text(t.done ? (t.doneAt ?? "Done") : t.dueLabel).font(.meta).foregroundStyle(t.urgent && !t.done ? Color.amber : Color.muted)
+                                }
+                                Spacer(minLength: 4)
+                                if t.done { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.shoalBlue) }
+                            }
+                            .padding(.vertical, 10)
                         }
-                        .font(.app(15.5)).foregroundStyle(Color.ink)
                     }
-                } footer: { Text("It shows up in their open tasks, and whoever's free can take it.") }
+                    .glassCard(padding: 12)
+                }
+                .padding(16)
             }
-            .navigationTitle("Ask the family").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .background(AppBackground())
+            .navigationTitle(p.id == "you" ? "\(FAMILY)'s jar" : "\(p.name)'s jar").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -357,27 +549,33 @@ struct AskSheet: View {
 
 struct TrustedView: View {
     @Environment(Store.self) private var store
-    struct Item: Identifiable { let id: String; var n: String; var meta: String; var who: String?; var done = false }
-    @State private var yours = [Item(id: "groc", n: "Order groceries for Sat", meta: "due Sat", who: "you")]
+    struct Item: Identifiable { let id: String; var n: String; var meta: String; var icon: String; var who: String?; var done = false }
+    @State private var yours = [Item(id: "groc", n: "Order groceries for Sat", meta: "Due Sat", icon: "cart", who: "nora")]
     @State private var shared = [
-        Item(id: "chair", n: "Pick up shower chair", meta: "due Sat · remote", who: nil),
-        Item(id: "drive", n: "Drive to Thursday visit", meta: "Thu 1:30 PM", who: nil),
-        Item(id: "ins", n: "Call insurance", meta: "Fri", who: "sam"),
+        Item(id: "chair", n: "Pick up shower chair", meta: "Sat · from the medical store", icon: "shippingbox", who: nil),
+        Item(id: "drive", n: "Drive to Thursday visit", meta: "Thu 1:30 PM", icon: "car", who: nil),
     ]
 
     var body: some View {
+        let note = store.thankNotes.first { $0.from == "you" && $0.to == "nora" }
+        let helped = 3 + yours.filter(\.done).count
         Page {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Hi Nora").font(.title(32)).foregroundStyle(Color.navy)
-                    Text("You're helping \(FAMILY)'s family").font(.body15).foregroundStyle(Color.muted)
+                    Text("Helping \(FAMILY)'s family").font(.body15).foregroundStyle(Color.muted)
                 }
                 Spacer()
-                Avatar(p: store.person("nora"), size: 48)
+                Avatar(p: store.person("nora"), size: 50)
             }
             .padding(.top, 8)
 
-            if let n = store.thankNotes.first(where: { $0.from == "you" && $0.to == "nora" }) {
+            HStack(spacing: 10) {
+                stat("\(helped)", "times helped", "heart.fill")
+                stat("\(yours.filter { !$0.done }.count)", "to do", "tray.full")
+            }
+
+            if let n = note {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
                         Image("avatar-you").resizable().scaledToFill().frame(width: 28, height: 28).clipShape(.circle)
@@ -385,9 +583,7 @@ struct TrustedView: View {
                         Spacer()
                         Text("Just now").font(.meta).foregroundStyle(Color.muted)
                     }
-                    if let img = n.image {
-                        PhotoFill(image: Image(uiImage: img), height: 220)
-                    }
+                    if let img = n.image { PhotoFill(image: Image(uiImage: img), height: 220) }
                     if let b = n.body { Text("“\(b)”").font(.title(20)).foregroundStyle(Color.navy).fixedSize(horizontal: false, vertical: true) }
                     if let v = n.voice { VoicePill(clip: v) }
                 }
@@ -395,64 +591,74 @@ struct TrustedView: View {
                 .transition(.opacity)
             }
 
-            VStack(spacing: 0) {
+            SectionH(text: "Yours")
+            VStack(spacing: 10) {
                 ForEach(yours) { t in
-                    if t.id != yours.first?.id { RowSep() }
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(t.n).font(.app(16, .semibold)).foregroundStyle(t.done ? Color.muted : Color.ink).strikethrough(t.done)
-                            Text("You · \(t.meta)").font(.meta).foregroundStyle(Color.muted)
-                        }
-                        Spacer(minLength: 4)
+                    card(t) {
                         if t.done {
-                            Label("Done", systemImage: "checkmark.circle.fill").font(.app(14, .semibold)).foregroundStyle(Color(hex: 0x2e8b57))
+                            Image(systemName: "checkmark.circle.fill").font(.system(size: 26)).foregroundStyle(Color.shoalBlue)
                                 .transition(.scale.combined(with: .opacity))
                         } else {
                             smallButton("Done") { done(t.id) }
                         }
                     }
-                    .padding(.vertical, 10)
                 }
             }
-            .glassCard(padding: 14)
 
-            SectionH(text: "Shared with you")
-            VStack(spacing: 0) {
-                ForEach(shared) { t in
-                    if t.id != shared.first?.id { RowSep() }
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(t.n).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
-                            Text("\(t.who.map { store.name($0) } ?? "Unassigned") · \(t.meta)").font(.meta).foregroundStyle(Color.muted)
-                        }
-                        Spacer(minLength: 4)
-                        if let w = t.who { Avatar(p: store.person(w), size: 30) }
-                        else { smallButton("Take", filled: false) { take(t.id) } }
-                    }
-                    .padding(.vertical, 10)
+            SectionH(text: "Up for grabs", trailing: shared.isEmpty ? nil : "\(shared.count) open")
+            VStack(spacing: 10) {
+                ForEach(shared) { t in card(t) { smallButton("Take", filled: false) { take(t.id) } } }
+                if shared.isEmpty {
+                    Text("All taken. Thank you.").font(.meta).foregroundStyle(Color.muted)
+                        .frame(maxWidth: .infinity).padding(.vertical, 16).glassCard(padding: 0)
                 }
-                if shared.isEmpty { Text("Nothing else right now.").font(.meta).foregroundStyle(Color.muted).padding(.vertical, 10) }
             }
-            .glassCard(padding: 14)
 
-            VStack(alignment: .leading, spacing: 10) {
-                Eyebrow(text: "From \(FAMILY)")
-                Text("“Thank you for the groceries last week. \(LOVED) loved the peaches.”")
-                    .font(.title(20)).foregroundStyle(Color.navy).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    Image("avatar-you").resizable().scaledToFill().frame(width: 26, height: 26).clipShape(.circle)
-                    Text(FAMILY).font(.app(14, .semibold)).foregroundStyle(Color.ink)
+            if note == nil {
+                HStack(alignment: .top, spacing: 10) {
+                    Image("avatar-you").resizable().scaledToFill().frame(width: 30, height: 30).clipShape(.circle)
+                    Text("“Thank you for the groceries last week. \(LOVED) loved the peaches.”")
+                        .font(.app(15)).foregroundStyle(Color.ink)
+                        .padding(.horizontal, 13).padding(.vertical, 9)
+                        .background(Color(hex: 0x13315d, 0.06),
+                                    in: UnevenRoundedRectangle(topLeadingRadius: 5, bottomLeadingRadius: 18, bottomTrailingRadius: 18, topTrailingRadius: 18))
                 }
+                .padding(.top, 18)
             }
-            .glassCard()
-            .padding(.top, 8)
 
             HStack(spacing: 8) {
                 Image(systemName: "lock.fill").font(.system(size: 13)).foregroundStyle(Color.muted)
-                Text("You only see what the family shares with you.").font(.app(13.5)).foregroundStyle(Color.muted)
+                Text("You only see what the family shares.").font(.app(13.5)).foregroundStyle(Color.muted)
             }
             .frame(maxWidth: .infinity).padding(.top, 14)
         }
+    }
+
+    private func stat(_ n: String, _ l: String, _ icon: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 15)).foregroundStyle(Color.shoalBlue)
+                .frame(width: 34, height: 34).background(Color.blueTint, in: .circle)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(n).font(.app(20, .semibold)).foregroundStyle(Color.navy).monospacedDigit().contentTransition(.numericText())
+                Text(l).font(.app(12.5)).foregroundStyle(Color.muted).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .glassCard(padding: 12)
+    }
+
+    private func card(_ t: Item, @ViewBuilder trailing: () -> some View) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: t.icon).font(.system(size: 18, weight: .medium)).foregroundStyle(t.done ? Color.muted : Color.shoalBlue)
+                .frame(width: 44, height: 44).background(Color.blueTint, in: .rect(cornerRadius: 14))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t.n).font(.app(16, .semibold)).foregroundStyle(t.done ? Color.muted : Color.ink).strikethrough(t.done, color: .muted)
+                Text(t.meta).font(.meta).foregroundStyle(Color.muted)
+            }
+            Spacer(minLength: 4)
+            trailing()
+        }
+        .glassCard(padding: 14)
     }
 
     private func done(_ id: String) {
@@ -792,7 +998,7 @@ let TOUR = [
     TourStep(tab: 0, t: "This is Home", d: "Start here each day: what's urgent, who finished what, and how the week looks."),
     TourStep(tab: 0, t: "Who's carrying what", d: "Each person has a jar. Every stone is a task. Pebble spots when one jar gets heavy."),
     TourStep(tab: 0, t: "Up top", d: "Help, your updates, and your settings."),
-    TourStep(tab: 1, t: "Family", d: "Everyone helping, your trusted circle, and volunteers."),
+    TourStep(tab: 1, t: "Circle", d: "Everyone around \(LOVED): family, his care team, trusted friends and volunteers."),
     TourStep(tab: 2, t: "Thanks", d: "Say thank you with a photo or a voice note."),
 ]
 

@@ -95,6 +95,7 @@ struct TaskView: View {
 
                 if t.cat == "meds" && t.n == "Comfort meds" { MedTaskCard(ids: ["morphine", "lorazepam"]) }
                 if t.cat == "meds" && t.n == "Morning meds" { MedTaskCard(ids: ["metoprolol"]) }
+                if let s = store.skill(forTask: t.n) { SkillLink(s: s) }
 
                 if t.notes.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {

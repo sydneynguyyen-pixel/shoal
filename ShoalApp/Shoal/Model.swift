@@ -171,7 +171,7 @@ let DEMO_PEOPLE: [Person] = [
     Person(id: "nora", name: "Nora", img: "avatar-nora", tier: .trusted, cap: 2, about: "Neighbor",
            best: "Weekdays", reach: "Text", contact: "(408) 555-0115",
            know: ["Has a spare key", "Can check in if no one answers"]),
-    Person(id: "leo", name: "Leo", img: nil, tier: .kid, cap: 2, about: "Dad's grandson, 14"),
+    Person(id: "leo", name: "Leo", img: "avatar-leo", tier: .kid, cap: 2, about: "Dad's grandson, 14"),
 ]
 
 func demoTasks() -> [CareTask] {

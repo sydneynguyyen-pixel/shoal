@@ -47,6 +47,7 @@ func demoDoses() -> [Dose] {
     return [
         Dose(med: "morphine", by: "bill", at: now.addingTimeInterval(-7.2 * 3600)),
         Dose(med: "lorazepam", by: "mom", at: now.addingTimeInterval(-6.5 * 3600)),
+        Dose(med: "lorazepam", by: "bill", at: now.addingTimeInterval(-3.0 * 3600)),
         Dose(med: "metoprolol", by: "mom", at: min(eight, now.addingTimeInterval(-60))),
         Dose(med: "morphine", by: "mom", at: now.addingTimeInterval(-2.4 * 3600)),
     ]

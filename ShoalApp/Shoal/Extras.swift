@@ -33,7 +33,8 @@ let HOSPICE = (name: "Valley Hospice", line: "(408) 555-0142")
 
 extension Store {
     func resetExtras() {
-        prefs = Prefs(); role = nil; visits = demoVisits(); nurseAsks = []
+        prefs = Prefs(); prefs.publicCode = sample; role = nil; visits = demoVisits()
+        careTeam = sample ? demoTeam() : []; skills = sample ? demoSkills() : []; visitQs = sample ? demoQs() : []
         trustedPaused = false; volJoined = false; volName = ""; tourStep = nil
     }
 }
@@ -130,9 +131,9 @@ struct HowTo: Identifiable {
 @MainActor let HOWTOS: [HowTo] = [
     HowTo(id: "handoff", q: "Hand off a task", icon: "arrow.left.arrow.right",
           steps: ["Open the task from your jar.", "Tap Hand off and pick who.", "Choose just this once, or from now on."],
-          go: { $0.paths[0] = []; $0.tab = 0; $0.go(.myJar) }),
+          go: { $0.paths[4] = []; $0.tab = 4 }),
     HowTo(id: "add", q: "Add family or a neighbor", icon: "person.badge.plus",
-          steps: ["Go to Family.", "Tap Add people for family.", "Or open Trusted circle for neighbors and friends."],
+          steps: ["Go to Circle.", "Tap Add, then pick family.", "Or open Trusted circle for neighbors and friends."],
           go: { $0.paths[1] = []; $0.tab = 1 }),
     HowTo(id: "thank", q: "Say thank you", icon: "heart",
           steps: ["Go to Thanks.", "Tap Thank next to someone who helped.", "Add a photo, a voice note or a few words."],
@@ -148,7 +149,7 @@ struct CareContact: Identifiable {
 
 let CARE_TEAM: [CareContact] = [
     CareContact(id: "ana", name: "Ana", role: "Nurse", when: "Tue & Fri", line: "(408) 555-0139", tint: 0x418ef3),
-    CareContact(id: "rosa", name: "Rosa", role: "Social worker", when: "Weekdays", line: "(408) 555-0167", tint: 0x8a6fd6),
+    CareContact(id: "rosa", name: "Rosa", role: "Social worker", when: "Weekdays", line: "(408) 555-0167", tint: 0x2070d9),
     CareContact(id: "dr", name: "Dr. Patel", role: "Hospice doctor", when: "Via hospice", line: HOSPICE.line, tint: 0x3aa58a),
 ]
 
@@ -188,12 +189,10 @@ struct ResourcesView: View {
             // 2. Care team as faces.
             SectionH(text: "Care team")
             HStack(spacing: 10) {
-                ForEach(CARE_TEAM) { c in
+                ForEach(store.careContacts) { c in
                     Button { call(c.name, c.line) } label: {
                         VStack(spacing: 6) {
-                            Text(String(c.name.replacingOccurrences(of: "Dr. ", with: "").prefix(1)))
-                                .font(.app(22, .semibold)).foregroundStyle(Color(hex: c.tint))
-                                .frame(width: 54, height: 54).background(Color(hex: c.tint, 0.12), in: .circle)
+                            RoleDot(role: .nurse, name: c.name, size: 54)
                                 .overlay(alignment: .bottomTrailing) {
                                     Image(systemName: "phone.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
                                         .frame(width: 22, height: 22).background(Color.shoalBlue, in: .circle)

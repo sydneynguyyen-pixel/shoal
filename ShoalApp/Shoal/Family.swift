@@ -23,7 +23,7 @@ struct TrustedCircleView: View {
         Page {
             Text("Light tasks only. They get a text when one opens up.")
                 .font(.app(15)).foregroundStyle(Color.muted)
-            ForEach(circle) { p in card(p) }
+            ForEach(circle) { p in TrustedCard(p: p) }
             if circle.isEmpty {
                 Text("No one yet").font(.app(15)).foregroundStyle(Color.muted).frame(maxWidth: .infinity).padding(30)
             }
@@ -34,8 +34,14 @@ struct TrustedCircleView: View {
         .navigationTitle("Trusted circle")
         .sheet(isPresented: $invite) { InviteSheet(tier: .trusted) }
     }
+}
 
-    func card(_ p: Person) -> some View {
+// One trusted person with their tasks and a way to reach them.
+struct TrustedCard: View {
+    @Environment(Store.self) private var store
+    var p: Person
+
+    var body: some View {
         let ts = store.mine(p.id)
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {

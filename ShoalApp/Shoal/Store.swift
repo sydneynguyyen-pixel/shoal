@@ -10,6 +10,7 @@ enum Route: Hashable {
     case loved
     case kit, stones, stone(Int), month
     case setup(String)
+    case careTeam, skill(String)
     case resources, recap, recapSettings, notifications, volunteerCode, thanks, inviteText, myJar, settings, trusted
 }
 
@@ -122,7 +123,9 @@ final class Store {
     var volunteerShared: [VolTask] = demoVolTasks()
     var role: Role?          // nil is your own view
     var visits: [Visit] = demoVisits()
-    var nurseAsks: [String] = []
+    var careTeam: [TeamMember] = demoTeam()   // nurse, doula, aide, social worker (CareTeam.swift)
+    var skills: [Skill] = demoSkills()         // medical how-tos the nurse checks
+    var visitQs: [VisitQ] = demoQs()           // the family's questions for the next visit
     var trustedPaused = false
     var volJoined = false
     var volName = ""

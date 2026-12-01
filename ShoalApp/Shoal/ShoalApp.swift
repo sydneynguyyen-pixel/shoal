@@ -30,8 +30,9 @@ struct ShoalApp: App {
         s.onboarded = true
         switch url.host() {
         case "care": s.tab = 0; s.paths[0] = [.care(nurse: false)]
-        case "myjar": s.tab = 0; s.paths[0] = [.myJar]
-        case "task": s.tab = 0; s.paths[0] = [.myJar, .task(url.lastPathComponent)]
+        case "myjar": s.tab = 4; s.paths[4] = []
+        case "as": s.role = Role(rawValue: url.lastPathComponent)
+        case "task": s.tab = 4; s.paths[4] = [.task(url.lastPathComponent)]
         default: s.tab = 0
         }
     }
@@ -48,7 +49,8 @@ struct RootView: View {
         @Bindable var store = store
         return TabView(selection: $store.tab) {
             Tab("Home", image: "tab-home", value: 0) { stack(0) { HomeView() } }
-            Tab("Family", image: "tab-people", value: 1) { stack(1) { PeopleView() } }
+            Tab("Your jar", image: "tab-jar", value: 4) { stack(4) { MyJarView() } }
+            Tab("Circle", image: "tab-people", value: 1) { stack(1) { PeopleView() } }
             Tab("Thanks", image: "tab-heart", value: 2) { stack(2) { ThanksView() } }
             if store.pebbleOn {
                 Tab("Pebble", image: "tab-pebble", value: 3) { stack(3) { PebbleView() } }
@@ -86,6 +88,8 @@ struct RootView: View {
                 case .notifications: NotificationsView()
                 case .volunteerCode: VolunteerCodeView()
                 case .trusted: TrustedCircleView()
+                case .careTeam: CareTeamView()
+                case .skill(let id): SkillView(id: id)
                 case .thanks: ThanksView()
                 case .inviteText: InviteTextView()
                 case .myJar: MyJarView()
