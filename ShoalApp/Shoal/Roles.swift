@@ -72,7 +72,7 @@ struct RoleSheet: View {
                             }
                         }
                     }
-                } footer: { Text("Everyone helps from their own view. Pick one to see what they see.") }
+                } footer: { Text("Pick one to see what they see.") }
                 Section("Screens") {
                     screen("heart.text.square.fill", "Thank-yous", .thanks)
                     screen("message.fill", "Invite text", .inviteText)
@@ -522,7 +522,7 @@ struct PublicView: View {
 
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "lock.fill").font(.system(size: 13)).foregroundStyle(Color.muted).padding(.top, 2)
-                Text("No account needed. The family sees your first name only if you share it.").font(.app(13.5)).foregroundStyle(Color.muted)
+                Text("No account needed.").font(.app(13.5)).foregroundStyle(Color.muted)
             }
             .padding(.horizontal, 4).padding(.top, 14)
         }

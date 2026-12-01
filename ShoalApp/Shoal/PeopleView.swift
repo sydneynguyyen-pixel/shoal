@@ -89,8 +89,8 @@ extension PeopleView {
         let u = left.filter(\.urgent).count, h = store.load(p.id)
         return Button { if p.invited { pending = p } else { store.go(.person(p.id)) } } label: {
             VStack(spacing: 6) {
-                Jar(who: p.id, width: 96).opacity(p.invited ? 0.45 : 1)
-                    .frame(height: 118)
+                Jar(who: p.id, width: 88).opacity(p.invited ? 0.5 : 1)
+                    .padding(.bottom, 10)
                 HStack(spacing: 5) {
                     Avatar(p: p, size: 20)
                     Text(p.name).font(.app(16, .semibold)).foregroundStyle(Color.ink)
@@ -112,9 +112,9 @@ extension PeopleView {
                 .frame(minHeight: 20)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .background(.white.opacity(p.invited ? 0.4 : 0.78), in: .rect(cornerRadius: 22))
-            .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color(hex: 0x13315d, p.invited ? 0.25 : 0.06), style: .init(lineWidth: 1.2, dash: p.invited ? [5, 4] : [])))
+            .padding(.top, 18).padding(.bottom, 12)
+            .background(.white.opacity(p.invited ? 0.5 : 0.78), in: .rect(cornerRadius: 22))
+            .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Color(hex: 0x13315d, 0.06), lineWidth: 1))
             .contentShape(.rect)
         }
         .buttonStyle(Pressable())
@@ -185,6 +185,7 @@ struct PersonView: View {
     var id: String
     @State private var moving = false
     @State private var moveTask: CareTask?
+    @State private var editing = false
 
     var body: some View {
         if let p = store.person(id) {
@@ -227,7 +228,7 @@ struct PersonView: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
 
-                if p.id != "you" {
+                if p.id != "you" || !p.contact.isEmpty {
                     HStack(spacing: 12) {
                         Avatar(p: p, size: 36)
                         VStack(alignment: .leading, spacing: 2) {
@@ -235,12 +236,34 @@ struct PersonView: View {
                             Text(p.reach.isEmpty ? "Gets asks in the app" : "\(p.reach) works best").font(.meta).foregroundStyle(Color.muted)
                         }
                         Spacer()
-                        if !p.contact.isEmpty {
+                        if !p.contact.isEmpty && p.id != "you" {
                             pill("Text") { openContact("sms", p.contact, store) }
                             pill("Call") { openContact("tel", p.contact, store) }
                         }
                     }
                     .glassCard(padding: 14)
+                }
+
+                if p.best.isEmpty && p.know.isEmpty {
+                    if p.id == "you" {
+                        Button { editing = true } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "person.text.rectangle").font(.system(size: 20)).foregroundStyle(Color.shoalBlue)
+                                    .frame(width: 44, height: 44).background(Color.blueTint, in: .circle)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Add your details").font(.app(16, .semibold)).foregroundStyle(Color.ink)
+                                    Text("Best time to ask, how to reach you").font(.meta).foregroundStyle(Color.muted)
+                                }
+                                Spacer()
+                                Chevron()
+                            }
+                            .glassCard(padding: 14)
+                        }
+                        .buttonStyle(Pressable())
+                    } else {
+                        Text(p.invited ? "\(p.name) adds their details when they join." : "\(p.name) hasn't added details yet.")
+                            .font(.meta).foregroundStyle(Color.muted).padding(.horizontal, 4)
+                    }
                 }
 
                 if !p.know.isEmpty {
@@ -297,6 +320,10 @@ struct PersonView: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if p.id == "you" { ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = true }.fontWeight(.semibold) } }
+            }
+            .sheet(isPresented: $editing) { ProfileSheet(id: "you") }
             .confirmationDialog("Which one should move?", isPresented: $moving, titleVisibility: .visible) {
                 ForEach(ts) { t in
                     Button(t.n) { store.go(.handoff(t.id, step: nil)) }

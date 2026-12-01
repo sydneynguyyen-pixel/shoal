@@ -18,7 +18,12 @@ struct FirstOpenView: View {
                 case .welcome: WelcomeView()
                 case .about: AboutView()
                 case .people: InvitePeopleView()
+                case .tasks: OnboardTasksView()
+                case .calendar: OnboardCalendarView()
+                case .kit: KitSetupView()
+                case .plan: OnboardPlanView()
                 case .colors: ColorsStepView()
+                case .pebble: PebbleSetupView()
                 }
             }
             .id(store.first)
@@ -212,11 +217,13 @@ struct SignInView: View {
 
     var body: some View {
         let ready = store.phone.count == 10
+        GeometryReader { g in
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Lockup(size: 40).frame(maxWidth: .infinity).padding(.top, 40).padding(.bottom, 18)
+                Spacer(minLength: 30)
+                Lockup(size: 48).frame(maxWidth: .infinity).padding(.bottom, 28)
                 Text("Sign in to get started").font(.title(30)).foregroundStyle(Color.navy)
-                Text("Enter your phone number and we'll text you a code. You don't need a password.").font(.body15).foregroundStyle(Color.muted)
+                Text("We'll text you a code. No password.").font(.body15).foregroundStyle(Color.muted)
                 HStack(spacing: 10) {
                     Text("🇺🇸 +1").font(.app(16, .medium)).foregroundStyle(Color.ink)
                     Divider().frame(height: 22)
@@ -228,6 +235,7 @@ struct SignInView: View {
                 .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(focus ? Color.shoalBlue : Color(hex: 0xdde1e6), lineWidth: focus ? 1.5 : 1))
                 Button("Text me a code") { focus = false; store.step(.verify) }
                     .buttonStyle(PrimaryButton(enabled: ready)).disabled(!ready)
+                Spacer(minLength: 30)
                 HStack { line; Text("or").font(.meta).foregroundStyle(Color.muted); line }.padding(.vertical, 4)
                 social("Google") {
                     Text("G").font(.app(17, .bold)).foregroundStyle(LinearGradient(colors: [Color(hex: 0xEA4335), Color(hex: 0xFBBC05), Color(hex: 0x34A853), Color(hex: 0x4285F4)], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -235,14 +243,16 @@ struct SignInView: View {
                 social("Facebook") {
                     Text("f").font(.app(15, .bold)).foregroundStyle(.white).frame(width: 20, height: 20).background(Color(hex: 0x1877F2), in: .circle)
                 }
-                Text("By continuing, you agree to Shoal's Terms and Privacy Policy. Your carrier may charge for texts.")
+                Text("By continuing, you agree to the Terms and Privacy Policy.")
                     .font(.app(12)).foregroundStyle(Color.muted).padding(.top, 6)
                 Button("Skip sign-in (testing) →") { store.signedIn("Skipped sign-in") }
                     .font(.app(13, .semibold)).foregroundStyle(Color.muted).frame(maxWidth: .infinity).padding(.top, 4)
             }
-            .padding(.horizontal, 24).padding(.bottom, 30)
+            .padding(.horizontal, 24).padding(.bottom, 16)
+            .frame(minHeight: g.size.height)
         }
         .scrollDismissesKeyboard(.interactively)
+        }
         .background(alignment: .top) {
             BrandRings(layout: .signin)
                 .frame(height: 262 + 60).opacity(0.5)
@@ -409,15 +419,15 @@ struct IntroView: View {
             .frame(height: 44).padding(.horizontal, 24)
             TabView(selection: $i) {
                 slide(0, "Welcome to Shoal", "Share caregiving with your family",
-                      "Shoal is a shared to-do list for taking care of someone. Everyone can see what needs to be done and who is doing it.") { circle }
+                      "One shared list for caring for someone.") { circle }
                 slide(1, "Tasks", "Each task is a stone",
-                      "Every task, like a ride or a refill, gets a stone. Its color tells you if it's urgent, someone is doing it, it's open, or it's done.") { stones }
+                      "Every task gets a stone. Its color shows where it stands.") { stones }
                 slide(2, "Your family", "Each person has a jar",
-                      "Your jar holds the tasks you've taken on. You can see who has a lot and who has room for more.") { jars }
+                      "Your jar holds your tasks. See who has room.") { jars }
                 slide(3, "At home", "Real stones light up at home",
-                      "You can link a real stone to a task and keep it in a jar at home. It lights up in the same colors, so anyone can check without a phone.") { hold }
+                      "Real stones glow at home, so anyone can check without a phone.") { hold }
                 slide(4, "Privacy and security", "Your family's info stays private",
-                      "We only use what you share to run your family's plan. We never sell it.") { privacy }
+                      "Used only to run your plan. Never sold.") { privacy }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             VStack(spacing: 18) {
@@ -439,13 +449,12 @@ struct IntroView: View {
     }
 
     private func slide<V: View>(_ k: Int, _ eyebrow: String, _ title: String, _ sub: String, @ViewBuilder visual: () -> V) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            visual().frame(maxWidth: .infinity).frame(height: 380)
-            Eyebrow(text: eyebrow, color: .blueLabel)
-            Text(title).font(.title(30)).foregroundStyle(Color.navy).fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 10) {
+            visual().frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text(title).font(.title(32)).foregroundStyle(Color.navy).fixedSize(horizontal: false, vertical: true)
             Text(sub).font(.body15).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
         }
+        .multilineTextAlignment(.center).padding(.bottom, 24)
         .padding(.horizontal, 24)
         .tag(k)
     }
@@ -457,17 +466,23 @@ struct IntroView: View {
                 .shadow(color: Color(hex: 0x0F4C93, 0.18), radius: 8, y: 6)
                 .phaseAnimator([false, true]) { v, up in v.offset(y: up ? -8 : 0).rotationEffect(.degrees(up ? 6 : 0)) }
                     animation: { _ in .easeInOut(duration: 2.5) }
-            orb("avatar-you", "You", 0).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, 30)
-            orb("avatar-nora", "Nora", 1).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 10)
-            orb("avatar-bill", "Bill", 2).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 10)
-            orb("avatar-sam", "Sam", 3).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.leading, 16).padding(.bottom, 10)
+            orb(0x2f7fe0, "You", 0).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, 30)
+            orb(0xe58a4e, "Sister", 1).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 10)
+            orb(0x3fa56b, "Brother", 2).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.trailing, 10)
+            orb(0x9a6ad6, "Neighbor", 3).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.leading, 16).padding(.bottom, 10)
         }
         .frame(width: 280, height: 280)
     }
 
-    private func orb(_ img: String, _ name: String, _ k: Int) -> some View {
+    // A drawn, colored person (no real photos before anyone has joined).
+    private func orb(_ hue: UInt32, _ name: String, _ k: Int) -> some View {
         VStack(spacing: 6) {
-            Image(img).resizable().scaledToFill().frame(width: 58, height: 58).clipShape(.circle)
+            ZStack {
+                Circle().fill(LinearGradient(colors: [Color(hex: hue, 0.35), Color(hex: hue, 0.6)], startPoint: .top, endPoint: .bottom))
+                Circle().fill(Color(hex: hue)).frame(width: 22, height: 22).offset(y: -8)
+                Ellipse().fill(Color(hex: hue)).frame(width: 44, height: 30).offset(y: 22)
+            }
+            .frame(width: 58, height: 58).clipShape(.circle)
                 .overlay(Circle().strokeBorder(.white, lineWidth: 3))
                 .shadow(color: Color(hex: 0x21262e, 0.1), radius: 10, y: 6)
             Text(name).font(.app(12.5, .semibold)).foregroundStyle(Color.ink)
@@ -523,18 +538,19 @@ struct IntroView: View {
                     }
                 }
             }
-            Ellipse().fill(RadialGradient(colors: [Color(hex: 0x13315d, 0.14), .clear], center: .center, startRadius: 0, endRadius: 165))
-                .frame(width: 330, height: 14)
         }
     }
 
     private var hold: some View {
-        VStack(spacing: 30) {
-            Stone(state: .progress, w: .large, base: 98)
-                .phaseAnimator([1, 1.06]) { v, s in v.scaleEffect(s) } animation: { _ in .easeInOut(duration: 1.6) }
-            Text("\(store.colors.hue(.progress).name.prefix(1).uppercased() + store.colors.hue(.progress).name.dropFirst()) · someone is doing it").font(.app(12.5, .semibold)).foregroundStyle(Color.blueLabel)
-                .padding(.horizontal, 12).padding(.vertical, 6).background(Color.blueTint, in: .rect(cornerRadius: 14))
-        }
+        // One kit jar on the counter; its stones change colour as the family works through the week.
+        let frames: [[String]] = [
+            ["open", "open", "open*", "urgent", "open"],
+            ["progress", "open", "open*", "urgent", "progress"],
+            ["done", "progress", "progress*", "progress", "progress"],
+            ["done", "done", "done*", "done", "progress"],
+        ]
+        return SampleJar(states: frames[0], width: 190)
+            .phaseAnimator([0, 1, 2, 3]) { _, k in SampleJar(states: frames[k], width: 190) } animation: { _ in .easeInOut(duration: 0.9).delay(1.1) }
     }
 
     private var privacy: some View {
@@ -589,37 +605,302 @@ struct Floaty: ViewModifier {
 
 struct WelcomeView: View {
     @Environment(Store.self) private var store
+    @State private var shown = false
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Let's get you set up").font(.title(34)).foregroundStyle(Color.navy).padding(.top, 30)
-                    Text("Three quick things, about 2 minutes. Tasks and the stones can wait until you're ready.").font(.body15).foregroundStyle(Color.muted)
-                    HStack(alignment: .bottom, spacing: 10) {
-                        ForEach(Array([["done", "done", "done", "open", "progress", "urgent", "progress"],
-                                       ["done", "done", "open", "open", "progress", "progress", "urgent", "open"],
-                                       ["done", "done", "open", "progress", "open"],
-                                       ["done", "done", "open"]].enumerated()), id: \.offset) { _, s in
-                            SampleJar(states: s, width: 66)
-                        }
+            Spacer(minLength: 20)
+            ZStack {
+                Circle().fill(RadialGradient(colors: [Color.shoalBlue.opacity(0.16), .clear], center: .center, startRadius: 10, endRadius: 190))
+                    .frame(width: 380, height: 380)
+                HStack(alignment: .bottom, spacing: 12) {
+                    ForEach(Array([["done", "done", "open", "progress", "urgent"],
+                                   ["done", "open", "open", "progress", "progress", "open"],
+                                   ["done", "open", "progress"],
+                                   ["done", "open"]].enumerated()), id: \.offset) { i, s in
+                        SampleJar(states: s, width: 72)
+                            .offset(y: shown ? 0 : 24).opacity(shown ? 1 : 0)
+                            .animation(.spring(duration: 0.6).delay(Double(i) * 0.08), value: shown)
                     }
-                    .frame(maxWidth: .infinity).padding(.vertical, 18)
-                    .glassCard()
-                    .accessibilityLabel("Four jars with glowing stones")
-                    VStack(alignment: .leading, spacing: 14) {
-                        ForEach(Array([("Who you're caring for", "Their name and what they're facing"),
-                                       ("Who's helping", "Invite family now, or later"),
-                                       ("Your stone colors", "What each glow means to you")].enumerated()), id: \.offset) { k, r in
-                            StepRow(n: k + 1, t: r.0, d: r.1)
-                        }
-                    }
-                    .glassCard()
-                    Button("Skip onboarding (testing) →") { store.skipToApp() }
-                        .font(.app(13, .semibold)).foregroundStyle(Color.muted).frame(maxWidth: .infinity).padding(.top, 6)
                 }
-                .padding(.horizontal, 24).padding(.bottom, 20)
             }
-            Button("Start") { store.loadFresh(); store.step(.about) }.buttonStyle(PrimaryButton()).padding(.horizontal, 24).padding(.bottom, 16)
+            .frame(height: 260)
+            .accessibilityHidden(true)
+            VStack(spacing: 10) {
+                Text("Let's set up Shoal").font(.title(36)).foregroundStyle(Color.navy)
+                Text("The heavy part is now. Every day after is lighter.").font(.body15).foregroundStyle(Color.muted)
+            }
+            .multilineTextAlignment(.center).padding(.top, 8)
+            Spacer(minLength: 20)
+
+            VStack(spacing: 12) {
+                Button { store.loadFresh(); store.step(.about) } label: {
+                    Text("Get started").font(.app(17, .semibold)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 56).background(Color.shoalBlue, in: .capsule)
+                }
+                .buttonStyle(Pressable())
+
+                Button("Skip onboarding (testing) →") { store.skipToApp() }
+                    .font(.app(12, .semibold)).foregroundStyle(Color.muted.opacity(0.8))
+            }
+            .padding(.bottom, 12)
+        }
+        .padding(.horizontal, 24)
+        .onAppear { shown = true }
+    }
+}
+
+// MARK: - Pebble sets it up
+// Three questions (or a pasted care plan) → Pebble drafts tasks, the split and stone sizes → one "Looks right?" screen.
+struct PebbleSetupView: View {
+    @Environment(Store.self) private var store
+    @State private var stage = 0          // 0 questions, 1 drafting, 2 review
+    @State private var paste = false
+    @State private var plan = ""
+    @State private var helpers = "Mom, Bill, Sam"
+    @State private var shown = 0
+    @State private var kit = true
+    @FocusState private var focus: Bool
+
+    private let drafting = ["Reading what you told me", "Making the tasks", "Splitting by who has room", "Sizing the stones"]
+
+    var body: some View {
+        @Bindable var store = store
+        VStack(spacing: 0) {
+            HStack {
+                Button { if stage == 0 { store.step(.welcome) } else { withAnimation(.snappy) { stage = 0; shown = 0 } } } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).frame(width: 40, height: 40)
+                }
+                .accessibilityLabel("Back")
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    switch stage {
+                    case 0: questions
+                    case 1: draftingView
+                    default: review
+                    }
+                }
+                .padding(.horizontal, 22).padding(.bottom, 20)
+                .id(stage)
+                .transition(.opacity.combined(with: .move(edge: .trailing)))
+            }
+            .scrollDismissesKeyboard(.interactively)
+            footer.padding(.horizontal, 22).padding(.bottom, 12)
+        }
+    }
+
+    private func bubble(_ t: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image("pebble_think_01").resizable().scaledToFit().frame(width: 40, height: 40)
+            Text(t).font(.app(15)).foregroundStyle(Color.ink)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(.white.opacity(0.85), in: .rect(cornerRadius: 18))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder private var questions: some View {
+        @Bindable var store = store
+        Text("Tell Pebble a little").font(.title(30)).foregroundStyle(Color.navy)
+        if paste {
+            bubble("Paste the care plan from hospice. I'll pull out the tasks.")
+            TextEditor(text: $plan).font(.app(15)).focused($focus)
+                .frame(minHeight: 180).scrollContentBackground(.hidden)
+                .glassCard(radius: 18, padding: 12)
+                .overlay(alignment: .topLeading) {
+                    if plan.isEmpty { Text("Paste here…").font(.app(15)).foregroundStyle(Color.muted).padding(20).allowsHitTesting(false) }
+                }
+            Button("Answer 3 questions instead") { withAnimation(.snappy) { paste = false } }.font(.app(14.5, .semibold))
+        } else {
+            question(1, "Who are you caring for?") {
+                TextField("Their name", text: $store.lovedName).font(.app(16, .semibold)).focused($focus)
+            }
+            question(2, "What kind of care does \(store.lovedName.isEmpty ? "they" : store.lovedName) need?") {
+                VStack(spacing: 8) {
+                    ForEach(CARE_STAGES) { g in
+                        let on = store.careStage == g.id
+                        Button { withAnimation(.snappy) { store.careStage = g.id } } label: {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(g.t).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                                    Text(g.d).font(.app(13)).foregroundStyle(Color.muted)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 22)).foregroundStyle(on ? Color.shoalBlue : Color(hex: 0xc5cfdc))
+                            }
+                            .padding(.horizontal, 14).padding(.vertical, 11)
+                            .background(on ? Color.blueTint : Color.white.opacity(0.6), in: .rect(cornerRadius: 14))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? Color.shoalBlue.opacity(0.5) : .clear, lineWidth: 1.5))
+                        }
+                        .buttonStyle(Pressable())
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+            }
+            question(3, "Who's helping?") {
+                TextField("Names, with commas", text: $helpers).font(.app(16, .semibold)).focused($focus)
+            }
+            Button { withAnimation(.snappy) { paste = true } } label: {
+                Label("Paste a care plan instead", systemImage: "doc.on.clipboard").font(.app(14.5, .semibold))
+            }
+        }
+    }
+
+    private func question<C: View>(_ n: Int, _ q: String, @ViewBuilder _ c: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("\(n)").font(.app(12.5, .bold)).foregroundStyle(Color.shoalBlue)
+                    .frame(width: 24, height: 24).background(Color.blueTint, in: .circle)
+                Text(q).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+            }
+            c()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard(radius: 18, padding: 14)
+    }
+
+    @ViewBuilder private var draftingView: some View {
+        VStack(spacing: 18) {
+            Image("pebble_think_01").resizable().scaledToFit().frame(width: 110, height: 110)
+                .phaseAnimator([0, -8]) { v, y in v.offset(y: y) } animation: { _ in .easeInOut(duration: 0.8) }
+                .padding(.top, 50)
+            Text("Pebble is drafting").font(.title(26)).foregroundStyle(Color.navy)
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(drafting.enumerated()), id: \.offset) { i, t in
+                    HStack(spacing: 10) {
+                        Group {
+                            if i < shown { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.shoalBlue) }
+                            else if i == shown { ProgressView().controlSize(.small) }
+                            else { Image(systemName: "circle").foregroundStyle(Color(hex: 0xc5cfdc)) }
+                        }
+                        .font(.system(size: 18)).frame(width: 22)
+                        Text(t).font(.app(15)).foregroundStyle(i <= shown ? Color.ink : Color.muted)
+                    }
+                }
+            }
+            .glassCard(padding: 16)
+        }
+        .frame(maxWidth: .infinity)
+        .task {
+            for i in 1...drafting.count {
+                try? await Task.sleep(for: .seconds(0.7))
+                if Task.isCancelled { return }
+                withAnimation(.snappy) { shown = i }
+            }
+            store.loadDemo()
+            try? await Task.sleep(for: .seconds(0.4))
+            withAnimation(.snappy) { stage = 2 }
+        }
+    }
+
+    @ViewBuilder private var review: some View {
+        let main = store.mainPeople
+        let open = store.active
+        Text("Looks right?").font(.title(30)).foregroundStyle(Color.navy)
+        bubble("\(open.count) tasks for \(store.lovedName.isEmpty ? "Dad" : store.lovedName), split by who has room. Change anything later.")
+        VStack(spacing: 0) {
+            ForEach(main) { p in
+                if p.id != main.first?.id { RowSep() }
+                let ts = open.filter { $0.who == p.id }
+                HStack(spacing: 12) {
+                    Avatar(p: p, size: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(p.name).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
+                        Text("\(plural(ts.count, "task")) · \(store.load(p.id))h a week").font(.meta).foregroundStyle(Color.muted)
+                    }
+                    Spacer()
+                    HStack(spacing: -4) { ForEach(ts.prefix(6)) { t in t.stone(base: 15) } }
+                }
+                .padding(.vertical, 9)
+            }
+        }
+        .glassCard(padding: 12)
+        HStack(spacing: 8) {
+            let jarred = open.filter { t in main.contains { $0.id == t.who } }
+            ForEach(Weight.allCases.reversed().filter { w in jarred.contains { $0.w == w } }) { w in
+                let n = jarred.filter { $0.w == w }.count
+                VStack(spacing: 4) {
+                    Stone(state: .open, w: w, base: 20).frame(height: 24)
+                    Text("\(n) \(w.label.lowercased())").font(.app(13, .semibold)).foregroundStyle(Color.ink)
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 10)
+                .background(.white.opacity(0.7), in: .rect(cornerRadius: 16))
+            }
+        }
+    }
+
+    @ViewBuilder private var footer: some View {
+        switch stage {
+        case 0:
+            let ok = paste ? !plan.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty : !store.lovedName.trimmingCharacters(in: .whitespaces).isEmpty
+            Button("Draft my plan") { focus = false; withAnimation(.snappy) { stage = 1 } }
+                .buttonStyle(PrimaryButton(enabled: ok)).disabled(!ok)
+        case 1:
+            EmptyView()
+        default:
+            VStack(spacing: 6) {
+                Button("Looks right") { finish() }.buttonStyle(PrimaryButton())
+                Button("I'll adjust it") { finish(adjust: true) }.font(.app(15, .semibold)).frame(height: 36)
+            }
+        }
+    }
+
+    private func finish(adjust: Bool = false) {
+        let name = store.lovedName.trimmingCharacters(in: .whitespaces)
+        LOVED = name.isEmpty ? "Dad" : name
+        store.setup = nil
+        store.kit = kit
+        store.tab = adjust ? 1 : 0
+        if kit && !adjust {
+            store.kitBack = .pebble; store.step(.kit)
+        } else {
+            withAnimation(.smooth(duration: 0.45)) { store.onboarded = true }
+        }
+    }
+}
+
+// Wrapping row of choice chips.
+struct ChoiceChips: View {
+    var items: [(String, String)]
+    var on: String?
+    var pick: (String) -> Void
+    var body: some View {
+        FlowLayout(spacing: 8) {
+            ForEach(items, id: \.0) { id, t in
+                Button { pick(id) } label: {
+                    Text(t).font(.app(14, .semibold)).foregroundStyle(on == id ? .white : Color.ink)
+                        .padding(.horizontal, 12).frame(height: 34)
+                        .background(on == id ? Color.shoalBlue : .white.opacity(0.85), in: .capsule)
+                        .overlay(Capsule().strokeBorder(Color(hex: 0x13315d, on == id ? 0 : 0.1)))
+                }
+                .buttonStyle(Pressable())
+            }
+        }
+    }
+}
+
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = proposal.width ?? 300
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x + s.width > w, x > 0 { x = 0; y += row + spacing; row = 0 }
+            x += s.width + spacing; row = max(row, s.height)
+        }
+        return CGSize(width: w, height: y + row)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = b.minX, y = b.minY, row: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x + s.width > b.maxX, x > b.minX { x = b.minX; y += row + spacing; row = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
+            x += s.width + spacing; row = max(row, s.height)
         }
     }
 }
@@ -658,12 +939,8 @@ struct OnboardStep<Content: View>: View {
                     Image(systemName: "arrow.left").font(.system(size: 18, weight: .medium)).foregroundStyle(Color.ink).frame(width: 40, height: 40)
                 }
                 .accessibilityLabel("Back")
-                HStack(spacing: 6) {
-                    ForEach(1...3, id: \.self) { k in
-                        RoundedRectangle(cornerRadius: 2).fill(k <= n ? Color.shoalBlue : Color.shoalBlue.opacity(0.18)).frame(width: 26, height: 4)
-                    }
-                }
-                .accessibilityElement().accessibilityLabel("Step \(n) of 3")
+                StepProgress(value: Double(n) / 5).frame(width: 120)
+                    .accessibilityElement().accessibilityLabel("Step \(n) of 5")
                 Spacer()
                 if let skip {
                     Button("Skip", action: skip).font(.app(14, .medium)).foregroundStyle(Color.muted).frame(height: 40).padding(.horizontal, 6)
@@ -686,7 +963,7 @@ struct OnboardStep<Content: View>: View {
 
 struct StepEyebrow: View {
     var text: String; var n: Int
-    var body: some View { Eyebrow(text: "\(text) · Step \(n) of 3", color: .blueLabel) }
+    var body: some View { Eyebrow(text: "Step \(n) of 5", color: .blueLabel) }
 }
 
 struct Choice: View {
@@ -716,66 +993,29 @@ struct Choice: View {
 
 struct CareStage: Identifiable { let id: String; let t: String; let d: String; let s: String }
 let CARE_STAGES = [
-    CareStage(id: "start", t: "Just starting", d: "A new diagnosis, or help is new", s: "families just starting out"),
-    CareStage(id: "daily", t: "Day to day", d: "Ongoing care, settling into a routine", s: "day-to-day care"),
-    CareStage(id: "final", t: "In hospice or final months", d: "Comfort care, at home or in a facility", s: "hospice and the final months"),
+    CareStage(id: "start", t: "Just diagnosed", d: "Help is new for everyone", s: "families just starting out"),
+    CareStage(id: "daily", t: "Needs regular help", d: "Rides, meals, meds, check-ins", s: "day-to-day care"),
+    CareStage(id: "final", t: "In hospice", d: "Comfort care in the final months", s: "hospice and the final months"),
 ]
 let CONDITIONS = [("dementia", "Dementia or memory loss"), ("cancer", "Cancer"), ("aging", "Getting older and frail"), ("other", "Something else")]
 
 struct AboutView: View {
     @Environment(Store.self) private var store
-    @State private var own = ""
     var body: some View {
         @Bindable var store = store
         let ok = !store.lovedName.trimmingCharacters(in: .whitespaces).isEmpty
-        // Anything written in sits with the others as a picked option; tap it to remove it.
-        let written = store.conditions.filter { c in !CONDITIONS.contains { $0.0 == c } }.sorted()
         OnboardStep(n: 1, back: .welcome, enabled: ok, next: { store.step(.people) }) {
-            StepEyebrow(text: "About them", n: 1)
+            StepEyebrow(text: "", n: 1)
             Text("Who are you caring for?").font(.title(30)).foregroundStyle(Color.navy)
-            Text("This picks the starter tasks. You can change any of them.").font(.body15).foregroundStyle(Color.muted)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Name").font(.app(13)).foregroundStyle(Color.muted)
-                TextField("Their name", text: $store.lovedName).font(.app(16, .semibold)).foregroundStyle(Color.ink)
-                    .onChange(of: store.lovedName) { if store.lovedName.count > 20 { store.lovedName = String(store.lovedName.prefix(20)) } }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 2)
-            .glassCard(radius: 18, padding: 10)
-            SectionH(text: "Where are things right now?")
+            TextField("Their name", text: $store.lovedName).font(.app(18, .semibold)).foregroundStyle(Color.ink)
+                .onChange(of: store.lovedName) { if store.lovedName.count > 20 { store.lovedName = String(store.lovedName.prefix(20)) } }
+                .padding(.horizontal, 4)
+                .glassCard(radius: 18, padding: 14)
+            SectionH(text: "What kind of care do they need?").padding(.top, 10)
             ForEach(CARE_STAGES) { g in
                 Choice(t: g.t, d: g.d, on: store.careStage == g.id) { withAnimation(.snappy) { store.careStage = g.id } }
             }
-            HStack(alignment: .firstTextBaseline) {
-                SectionH(text: "What are they living with?")
-                Text("Optional · pick any").font(.app(12)).foregroundStyle(Color.muted)
-            }
-            ForEach(CONDITIONS, id: \.0) { c in
-                Choice(t: c.1, on: store.conditions.contains(c.0), multi: true) {
-                    withAnimation(.snappy) { if store.conditions.contains(c.0) { store.conditions.remove(c.0) } else { store.conditions.insert(c.0) } }
-                }
-            }
-            ForEach(written, id: \.self) { w in
-                Choice(t: w, on: true, multi: true) { _ = withAnimation(.snappy) { store.conditions.remove(w) } }
-                    .accessibilityHint("Removes it")
-            }
-            HStack(spacing: 10) {
-                Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.muted)
-                TextField("Write your own", text: $own).font(.body15).submitLabel(.done).onSubmit(addOwn)
-                Button("Add", action: addOwn).font(.app(14, .semibold)).foregroundStyle(Color.shoalBlue)
-                    .disabled(own.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            .padding(.horizontal, 16).frame(height: 52)
-            .background(.white.opacity(0.5), in: .rect(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color(hex: 0xb9c3d0), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
         }
-    }
-
-    private func addOwn() {
-        let v = own.trimmingCharacters(in: .whitespaces)
-        guard !v.isEmpty else { return }
-        _ = withAnimation(.snappy) { store.conditions.insert(v) }
-        own = ""
     }
 }
 
@@ -784,72 +1024,282 @@ struct InvitePeopleView: View {
     @State private var inviting: Tier?
     @State private var pending: Person?
 
-    private let groups: [(Tier, String, String, String)] = [
-        (.main, "Main caregivers", "Get the app, a jar, and stones", "Add a caregiver"),
-        (.trusted, "Trusted circle", "Friends and neighbors · light tasks", "Add a friend or neighbor"),
-        (.kid, "Kids & teens", "Their own small tasks, never urgent", "Add a kid or teen"),
-    ]
-
     var body: some View {
-        OnboardStep(n: 2, back: .about, next: { store.step(.colors) }) {
-            StepEyebrow(text: "People", n: 2)
+        let helpers = store.people.filter { $0.tier == .main }
+        let suggested = DEMO_PEOPLE.filter { d in d.tier == .main && d.id != "you" && !store.people.contains { $0.id == d.id } }
+        OnboardStep(n: 2, back: .about, next: { store.step(.tasks) }) {
+            StepEyebrow(text: "", n: 2)
             Text("Who's helping?").font(.title(30)).foregroundStyle(Color.navy)
-            Text("Invite the people who'll share the work. Send the link by text, email, or any app.").font(.body15).foregroundStyle(Color.muted)
-            ForEach(groups, id: \.0) { g in
-                VStack(alignment: .leading, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(g.1).font(.app(16, .semibold)).foregroundStyle(Color.ink)
-                        Text(g.2).font(.app(13)).foregroundStyle(Color.muted)
-                    }
-                    .padding(.top, 8)
-                    VStack(spacing: 0) {
-                        ForEach(store.people.filter { $0.tier == g.0 }) { p in
-                            row(p)
-                            Divider()
-                        }
-                        Button { inviting = g.0 } label: {
-                            HStack(spacing: 12) {
-                                Text("+").font(.app(18, .medium)).foregroundStyle(Color.shoalBlue)
-                                    .frame(width: 36, height: 36)
-                                    .overlay(Circle().strokeBorder(Color.shoalBlue.opacity(0.5), style: StrokeStyle(lineWidth: 1.2, dash: [3, 3])))
-                                Text(g.3).font(.app(14.5, .semibold)).foregroundStyle(Color.shoalBlue)
-                                Spacer()
+            Text("Roughly how many hours a week each can give.").font(.body15).foregroundStyle(Color.muted)
+            VStack(spacing: 0) {
+                ForEach(helpers) { p in
+                    row(p)
+                    if p.id != helpers.last?.id { Divider() }
+                }
+            }
+            .glassCard(radius: 20, padding: 14)
+            if !suggested.isEmpty {
+                Label("From your contacts", systemImage: "person.crop.circle").font(.app(13, .semibold)).foregroundStyle(Color.muted).padding(.top, 4)
+                HStack(spacing: 8) {
+                    ForEach(suggested) { d in
+                        Button { withAnimation(.snappy) { store.people.append(contact(d)) } } label: {
+                            HStack(spacing: 6) {
+                                Avatar(p: contact(d), size: 24)
+                                Text(d.name).font(.app(14, .semibold)).foregroundStyle(Color.ink)
+                                Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.shoalBlue)
                             }
-                            .padding(.vertical, 8)
+                            .padding(.leading, 5).padding(.trailing, 12).frame(height: 36)
+                            .background(.white.opacity(0.85), in: .capsule)
                         }
                         .buttonStyle(Pressable())
                     }
-                    .glassCard(radius: 18, padding: 14)
                 }
             }
+            Button { inviting = .main } label: {
+                Label("Invite someone", systemImage: "plus").font(.app(15, .semibold)).foregroundStyle(Color.shoalBlue)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.shoalBlue.opacity(0.4), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4])))
+            }
+            .buttonStyle(Pressable())
+            Text("Schedules and details can come later.").font(.app(13)).foregroundStyle(Color.muted).frame(maxWidth: .infinity).padding(.top, 4)
         }
         .sheet(item: $inviting) { t in InviteSheet(tier: t) }
         .sheet(item: $pending) { p in PendingInviteSheet(p: p) }
     }
 
+    // Someone picked from your phone's contacts: name, number and contact photo, no details until they join.
+    private func contact(_ d: Person) -> Person {
+        var p = d; p.invited = true; p.best = ""; p.know = []; p.reach = "Text"; return p
+    }
+
     @ViewBuilder private func row(_ p: Person) -> some View {
         let waiting = p.id != "you" && p.invited
-        let line = HStack(spacing: 12) {
-            Avatar(p: p, size: 36).opacity(waiting ? 0.6 : 1)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(p.name).font(.app(15.5, .semibold)).foregroundStyle(Color.ink)
-                Text(p.id == "you" ? "That's you" : waiting ? "\(viaShort(p)) · waiting to join" : p.about)
-                    .font(.meta).foregroundStyle(Color.muted)
+        HStack(spacing: 12) {
+            Button { if waiting { pending = p } } label: {
+                HStack(spacing: 12) {
+                    Avatar(p: p, size: 40).opacity(waiting ? 0.6 : 1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(p.name).font(.app(16, .semibold)).foregroundStyle(Color.ink)
+                        if p.id != "you" {
+                            Text(waiting ? "Invited" : "Joined").font(.meta).foregroundStyle(Color.muted)
+                        }
+                    }
+                }
             }
+            .buttonStyle(.plain).allowsHitTesting(waiting)
             Spacer()
-            if waiting {
-                Text("Pending").font(.app(12, .semibold)).foregroundStyle(Color.ink)
-                    .padding(.horizontal, 9).padding(.vertical, 4)
-                    .background(.white.opacity(0.85), in: .capsule)
-                    .overlay(Capsule().strokeBorder(Color(hex: 0xdde1e6)))
+            HStack(spacing: 0) {
+                Button { hours(p, -1) } label: { Image(systemName: "minus").frame(width: 34, height: 34) }
+                    .accessibilityLabel("Fewer hours")
+                Text("\(p.cap)h").font(.app(15, .semibold)).monospacedDigit().foregroundStyle(Color.ink).frame(minWidth: 36)
+                Button { hours(p, 1) } label: { Image(systemName: "plus").frame(width: 34, height: 34) }
+                    .accessibilityLabel("More hours")
             }
+            .font(.system(size: 13, weight: .bold)).foregroundStyle(Color.shoalBlue)
+            .background(Color.blueTint, in: .capsule)
+            .accessibilityElement(children: .contain).accessibilityLabel("\(p.name), \(p.cap) hours a week")
         }
         .padding(.vertical, 8)
-        if waiting {
-            Button { pending = p } label: { line.contentShape(.rect) }.buttonStyle(Pressable())
-        } else {
-            line
+    }
+
+    private func hours(_ p: Person, _ d: Int) {
+        guard let i = store.people.firstIndex(where: { $0.id == p.id }) else { return }
+        withAnimation(.snappy) { store.people[i].cap = min(40, max(1, store.people[i].cap + d)) }
+    }
+}
+
+// Step 4: calendars, so the split lands on free time. Optional.
+struct OnboardCalendarView: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        OnboardStep(n: 4, back: .tasks, cta: store.calendars.isEmpty ? "Not now" : "Next", next: { store.step(.plan) }) {
+            StepEyebrow(text: "", n: 4)
+            Text("When are you free?").font(.title(30)).foregroundStyle(Color.navy)
+            Text("Connect a calendar so tasks land on open time.").font(.body15).foregroundStyle(Color.muted)
+            CalendarList()
         }
+    }
+}
+
+// Step 3: what needs doing. Starter tasks for the stage, or write your own.
+struct OnboardTasksView: View {
+    @Environment(Store.self) private var store
+    @State private var picked: Set<String> = []
+    @State private var own = ""
+    @State private var byPebble: Set<String> = []
+    @State private var answer: Bool?
+
+    var body: some View {
+        let mine = store.setupTasks.compactMap { store.task($0)?.n }.filter { n in !DUTIES.contains { $0.0 == n } }
+        OnboardStep(n: 3, back: .people, cta: picked.isEmpty ? "Next" : "Add \(plural(picked.count, "task"))", enabled: !picked.isEmpty, next: save) {
+            StepEyebrow(text: "", n: 3)
+            Text("What needs doing?").font(.title(30)).foregroundStyle(Color.navy)
+            Text("Pick what applies. You can add more anytime.").font(.body15).foregroundStyle(Color.muted)
+            PebbleOffer(ask: "Want me to pick the usual ones for \(stageWords(store.careStage))?",
+                        done: "I picked \(byPebble.count) for \(stageWords(store.careStage)). Change any.",
+                        answer: $answer, yes: suggest, undo: { withAnimation(.snappy) { picked.subtract(byPebble); byPebble = [] } })
+            FlowRow(spacing: 8) {
+                ForEach(DUTIES.map(\.0) + mine, id: \.self) { n in pill(n) }
+            }
+            .padding(.top, 4)
+            HStack(spacing: 10) {
+                Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.muted)
+                TextField("Write your own", text: $own).font(.body15).submitLabel(.done).onSubmit(addOwn)
+                Button("Add", action: addOwn).font(.app(14, .semibold)).disabled(own.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .glassCard(radius: 18, padding: 14)
+            .padding(.top, 6)
+        }
+        .onAppear { picked = Set(store.setupTasks.compactMap { store.task($0)?.n }) }
+    }
+
+    // Clear white glass until picked, then filled blue.
+    private func pill(_ n: String) -> some View {
+        let on = picked.contains(n)
+        let pb = on && byPebble.contains(n)
+        return Button { withAnimation(.snappy(duration: 0.2)) { if on { picked.remove(n); byPebble.remove(n) } else { picked.insert(n) } } } label: {
+            HStack(spacing: 6) {
+                if pb { Image(systemName: "sparkles").font(.system(size: 12, weight: .bold)) }
+                Text(n)
+            }
+            .font(.app(15, .semibold)).foregroundStyle(pb ? Color.pearlInk : on ? .white : Color.ink)
+                .padding(.horizontal, 16).frame(height: 42)
+                .background {
+                    Capsule().fill(pb ? AnyShapeStyle(PEARL_FILL) : on ? AnyShapeStyle(Color.shoalBlue) : AnyShapeStyle(.white.opacity(0.55)))
+                    if pb { Capsule().strokeBorder(PEARL_EDGE, lineWidth: 2) } else { Capsule().strokeBorder(on ? Color.clear : .white, lineWidth: 1) }
+                }
+                .shadow(color: Color.navy.opacity(on ? 0.18 : 0.06), radius: on ? 8 : 4, y: 2)
+        }
+        .buttonStyle(Pressable())
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func suggest() {
+        let names = PEBBLE_PICKS[store.careStage] ?? PEBBLE_PICKS["daily"]!
+        let add = Set(names).subtracting(picked)
+        withAnimation(.snappy) { picked.formUnion(add); byPebble = add }
+    }
+
+    private func addOwn() {
+        let v = own.trimmingCharacters(in: .whitespaces)
+        guard !v.isEmpty else { return }
+        let t = CareTask(id: "s\(store.tasks.count)\(Int.random(in: 0..<999))", n: v, who: nil, w: .medium, cat: "there", kind: .once, date: addDays(5))
+        store.tasks.append(t); store.setupTasks.append(t.id)
+        withAnimation(.snappy) { _ = picked.insert(v) }
+        own = ""
+    }
+
+    private func save() {
+        guard store.applyStarter(picked) else { return }
+        store.step(.calendar)
+    }
+}
+
+// Step 4: who does what. Pebble drafts a fair split by hours; change any of it.
+struct OnboardPlanView: View {
+    @Environment(Store.self) private var store
+    @State private var answer: Bool?
+    @State private var byPebble: Set<String> = []
+
+    var body: some View {
+        let ids = store.setupList
+        OnboardStep(n: 5, back: .calendar, cta: "Send the plan", next: finish) {
+            StepEyebrow(text: "", n: 5)
+            Text("Who does what").font(.title(30)).foregroundStyle(Color.navy)
+            Text("Invited people say yes or no when they join.").font(.body15).foregroundStyle(Color.muted)
+            PebbleOffer(ask: "Want me to split these by everyone's hours?",
+                        done: "I split \(byPebble.count) by hours. Tap any name to change it.",
+                        answer: $answer, yes: split,
+                        undo: { withAnimation(.snappy) { for id in byPebble { if let i = store.idx(id) { store.tasks[i].who = nil } }; byPebble = [] } })
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(store.mainPeople) { p in
+                        HStack(spacing: 6) {
+                            Avatar(p: p, size: 22)
+                            Text("\(store.load(p.id))/\(p.cap)h").font(.app(13, .semibold)).monospacedDigit()
+                                .foregroundStyle(store.room(p) < 0 ? Color.amber : Color.ink)
+                        }
+                        .padding(.leading, 5).padding(.trailing, 10).frame(height: 32).background(.white.opacity(0.85), in: .capsule)
+                    }
+                }
+            }
+            VStack(spacing: 0) {
+                ForEach(ids, id: \.self) { id in
+                    if let t = store.task(id) {
+                        row(t)
+                        if id != ids.last { Divider() }
+                    }
+                }
+            }
+            .glassCard(radius: 20, padding: 14)
+        }
+    }
+
+    private func split() {
+        let ids = store.setupList
+        let open = ids.filter { store.task($0)?.who == nil }
+        withAnimation(.snappy) { store.splitFairly(open) }
+        byPebble = Set(open.filter { store.task($0)?.who != nil })
+    }
+
+    private func row(_ t: CareTask) -> some View {
+        HStack(spacing: 12) {
+            t.stone(base: 24).frame(width: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t.n).font(.app(15, .semibold)).foregroundStyle(Color.ink)
+                Text("About \(plural(t.w.hours, "hour"))").font(.meta).foregroundStyle(Color.muted)
+            }
+            Spacer()
+            Menu {
+                ForEach(store.people.filter { store.canTake($0, t) }) { p in
+                    Button(p.id == "you" ? "You" : p.name) { assign(t.id, p.id) }
+                }
+                Button("Leave it open") { assign(t.id, nil) }
+            } label: {
+                let pb = byPebble.contains(t.id)
+                HStack(spacing: 6) {
+                    if pb { Image(systemName: "sparkles").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.pebbleInk) }
+                    if let p = store.person(t.who) { Avatar(p: p, size: 22) }
+                    Text(t.who == nil ? "Open" : store.name(t.who)).font(.app(14, .semibold))
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold))
+                }
+                .padding(.horizontal, 10).frame(height: 32)
+                .background { if pb { Capsule().fill(PEARL_FILL); Capsule().strokeBorder(PEARL_EDGE, lineWidth: 1.5) } else { Capsule().fill(Color.blueTint) } }
+            }
+        }
+        .padding(.vertical, 9)
+    }
+
+    private func assign(_ id: String, _ who: String?) {
+        guard let i = store.idx(id) else { return }
+        byPebble.remove(id)
+        withAnimation(.snappy) { store.tasks[i].who = who }
+    }
+
+    // Done: into the app, then straight into the kit.
+    private func finish() {
+        let name = store.lovedName.trimmingCharacters(in: .whitespaces)
+        LOVED = name.isEmpty ? "Dad" : name
+        store.setup = store.calendars.isEmpty ? ["tasks", "split"] : ["tasks", "split", "calendar"]
+        store.kit = true
+        store.tab = 0
+        store.say("Plan sent")
+        store.kitBack = .plan; store.step(.kit)
+    }
+}
+
+// One thin bar for how far along a flow is.
+struct StepProgress: View {
+    var value: Double
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.shoalBlue.opacity(0.15))
+                Capsule().fill(Color.shoalBlue).frame(width: max(6, g.size.width * min(1, value)))
+            }
+        }
+        .frame(height: 4)
+        .animation(.smooth(duration: 0.4), value: value)
     }
 }
 
@@ -951,7 +1401,7 @@ func inviteCode(_ id: String) -> String {
 }
 
 extension Tier { var roleLine: String {
-    ["main": "Gets the app, a jar, and the whole plan. Can take and hand off tasks.",
+    ["main": "Gets the app, a jar, and the whole plan.",
      "trusted": "Gets a text when a light task opens up. No medical details.",
      "kid": "Their own small jobs in plain words. Never urgent."][rawValue]!
 } }
@@ -1084,7 +1534,7 @@ struct PendingInviteSheet: View {
                     Text("Invited as \(role)\(how.isEmpty ? "" : " \(how)")\(p.about.isEmpty ? "" : " · \(p.about)")").font(.meta).foregroundStyle(Color.muted)
                 }
             }
-            Text("You can still give \(p.name) tasks. They'll say yes or no to each one when they join.").font(.app(14)).foregroundStyle(Color.muted)
+            Text("They'll say yes or no to each task when they join.").font(.app(14)).foregroundStyle(Color.muted)
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Invite code").font(.meta).foregroundStyle(Color.muted)
@@ -1127,7 +1577,62 @@ struct ColorsStepView: View {
             StepEyebrow(text: "Stones", n: 3)
             Text("Pick your stone colors").font(.title(30)).foregroundStyle(Color.navy)
             StoneColorPicker()
-            Text("Each stone glows to show where a task stands. You can change these anytime in Settings.").font(.app(12.5)).foregroundStyle(Color.muted)
+            Text("Change these anytime in Settings.").font(.app(12.5)).foregroundStyle(Color.muted)
+        }
+    }
+}
+
+
+// MARK: - Pebble helps, only when asked
+// Everything Pebble does in setup wears the same look: lavender card, Pebble, sparkles. Anything without them is yours.
+extension Color { static let pebbleInk = Color.pearlInk }
+// The same pearl and rainbow as Pebble's chips and suggestion cards.
+let PEARL_FILL = LinearGradient(colors: [Color(hex: 0xfbf5f0), Color(hex: 0xf0e9fa), Color(hex: 0xe7f1f5)], startPoint: .leading, endPoint: .trailing)
+let PEARL_EDGE = LinearGradient(colors: [Color(hex: 0xc9b4ee), Color(hex: 0xf1c9ae), Color(hex: 0xb3d8e8)], startPoint: .leading, endPoint: .trailing)
+
+// What Pebble picks from DUTIES for each kind of care (from step 1).
+let PEBBLE_PICKS: [String: [String]] = [
+    "start": ["Doctor visits", "Medications", "Bills and insurance", "Rides", "Family updates"],
+    "daily": ["Rides", "Meals", "Groceries", "Medications", "Pharmacy runs", "Company"],
+    "final": ["Medications", "Meals", "Company", "Bathing and dressing", "Overnight stays", "Family updates"],
+]
+func stageWords(_ k: String) -> String { ["start": "a new diagnosis", "daily": "regular help", "final": "hospice care"][k] ?? "this kind of care" }
+
+struct PebbleOffer: View {
+    var ask: String
+    var done: String
+    @Binding var answer: Bool?
+    var yes: () -> Void
+    var undo: () -> Void
+
+    var body: some View {
+        if answer != false {
+            HStack(alignment: .top, spacing: 12) {
+                Image(answer == true ? "pebble_carry_03" : "pebble_offer_open_hands").resizable().scaledToFit().frame(width: 44, height: 44)
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Pebble", systemImage: "sparkles").font(.app(12, .bold)).tracking(0.4).foregroundStyle(Color.pebbleInk)
+                    Text(answer == true ? done : ask).font(.app(15, .medium)).foregroundStyle(Color.ink).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        if answer == true {
+                            Button("Undo") { undo(); withAnimation(.snappy) { answer = nil } }
+                                .font(.app(14, .semibold)).foregroundStyle(Color.pebbleInk)
+                        } else {
+                            Button { yes(); withAnimation(.snappy) { answer = true } } label: {
+                                Label("Yes, help", systemImage: "sparkles").font(.app(14, .semibold)).foregroundStyle(Color.pearlInk)
+                                    .padding(.horizontal, 14).frame(height: 36)
+                                    .background(.white.opacity(0.9), in: .capsule)
+                                    .overlay(Capsule().strokeBorder(PEARL_EDGE, lineWidth: 1.5))
+                            }
+                            .buttonStyle(Pressable())
+                            Button("I'll do it") { withAnimation(.snappy) { answer = false } }
+                                .font(.app(14, .semibold)).foregroundStyle(Color.muted).padding(.horizontal, 8).frame(height: 36)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .pearl(radius: 20, padding: 14)
+            .transition(.opacity.combined(with: .scale(scale: 0.97)))
         }
     }
 }

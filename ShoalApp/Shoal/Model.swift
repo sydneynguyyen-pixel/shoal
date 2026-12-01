@@ -155,7 +155,9 @@ func repeatLabel(_ days: [String]) -> String {
 nonisolated(unsafe) var LOVED = "Dad"   // set from onboarding
 
 let DEMO_PEOPLE: [Person] = [
-    Person(id: "you", name: "You", img: "avatar-you", tier: .main, cap: 8, about: "Primary caregiver"),
+    Person(id: "you", name: "You", img: "avatar-you", tier: .main, cap: 8, about: "Primary caregiver",
+           best: "Evenings", reach: "Text", contact: "(408) 555-0115",
+           know: ["Works 9 to 5 on weekdays", "Handles the pharmacy and insurance calls"]),
     Person(id: "mom", name: "Mom", img: "avatar-mom", tier: .main, cap: 9, about: "Lives with Dad",
            best: "Mornings", reach: "Call", contact: "(408) 555-0142",
            know: ["Doesn't drive after dark", "Needs a nap around 2, so no calls then", "Knows all the meds by heart"]),

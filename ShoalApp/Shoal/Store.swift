@@ -15,7 +15,7 @@ enum Route: Hashable {
 
 struct ThankAsk: Identifiable { let id: String; let task: String }
 
-enum FirstStage: Int { case splash, signin, verify, intro, welcome, about, people, colors }
+enum FirstStage: Int { case splash, signin, verify, intro, welcome, about, people, tasks, calendar, plan, colors, pebble, kit }
 enum Glow: String, CaseIterable { case on, dim, off
     var lit: Double { self == .on ? 1 : self == .dim ? 0.45 : 0 }
 }
@@ -94,6 +94,7 @@ final class Store {
     // First open: splash, sign in, intro, then three onboarding steps.
     var onboarded = false
     var first: FirstStage = .splash
+    var kitBack: FirstStage = .plan   // where Back goes from the kit setup during onboarding
     var phone = ""
     var lovedName = LOVED
     var careStage = "final"
@@ -157,11 +158,11 @@ final class Store {
 
     // A new account: just you. Everything else comes from onboarding and the Home checklist.
     func loadFresh() {
-        people = DEMO_PEOPLE.filter { $0.id == "you" }; tasks = []; checkIn = nil; heldOpen = false
+        people = DEMO_PEOPLE.filter { $0.id == "you" }.map { var p = $0; p.best = ""; p.know = []; p.contact = ""; return p }; tasks = []; checkIn = nil; heldOpen = false
         thanked = []; dismissed = []; seenNotes = []; moveStones = [:]; pebbleLog = []; costTasks = [:]; toldFamily = false; handReplies = 0
         requests = []
         meds = []; doses = []; careKey = []; needs = []; likes = []
-        stones = demoStones().map { var s = $0; s.task = nil; return s }; setupTasks = []; sample = false
+        stones = demoStones().map { var s = $0; s.task = nil; return s }; setupTasks = []; sample = false; calendars = []
         resetExtras(); volunteerShared = []
     }
 

@@ -257,7 +257,7 @@ struct SizeSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("How big is this task?").font(.title(26)).foregroundStyle(Color.navy)
-            Text("Bigger tasks get bigger stones, so everyone can see who's carrying what.").font(.meta).foregroundStyle(Color.muted)
+            Text("Bigger tasks get bigger stones.").font(.meta).foregroundStyle(Color.muted)
             VStack(spacing: 8) {
                 ForEach(Weight.allCases) { x in
                     Button { w = x; dismiss() } label: {
@@ -451,7 +451,7 @@ struct WhenSheet: View {
                     }
                     .padding(.top, 8)
                 case .needed:
-                    Text("It won't go on the calendar. Whoever has it does it when it comes up, like a doctor calling to book a visit.")
+                    Text("No set time. Whoever has it does it when it comes up.")
                         .font(.meta).foregroundStyle(Color.muted).padding(.top, 14)
                 }
 

@@ -61,7 +61,7 @@ struct KitAskSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Do you have a Shoal kit?").font(.title(26)).foregroundStyle(Color.navy)
-            Text("Shoal works fully in the app. The kit adds real jars and stones that glow at home, so the family can see the plan without picking up a phone.")
+            Text("Jars and stones that glow at home. The app works without it.")
                 .font(.body15).foregroundStyle(Color.muted)
             FamilyShelf(width: 70)
             Spacer(minLength: 0)
@@ -147,6 +147,14 @@ struct StepPage<Content: View>: View {
 }
 
 // Starter tasks for each stage, picked with hospice nurses and doulas. A fixed list, so it works with Pebble off.
+// The everyday duties most families share, whatever the stage. Name, size (1 to 3), kind.
+let DUTIES: [(String, Int, String)] = [
+    ("Rides", 2, "drive"), ("Meals", 2, "there"), ("Groceries", 2, "drive"), ("Medications", 1, "meds"),
+    ("Pharmacy runs", 1, "drive"), ("Doctor visits", 2, "drive"), ("Bills and insurance", 2, "paper"), ("Errands", 1, "drive"),
+    ("Housework", 2, "there"), ("Laundry", 1, "there"), ("Yard work", 2, "there"), ("Pet care", 1, "there"),
+    ("Bathing and dressing", 2, "there"), ("Company", 2, "there"), ("Overnight stays", 3, "there"), ("Family updates", 1, "phone"),
+]
+
 let STARTER: [String: [(String, Int, String)]] = [
     "start": [("Doctor appointments", 2, "drive"), ("Keep a list of meds and doses", 1, "paper"), ("Keep the care binder up to date", 1, "paper"),
               ("Insurance calls", 2, "phone"), ("Set up a meal train", 1, "phone"), ("Keep family updated", 1, "phone"), ("Safety check: rails, rugs, lights", 2, "there")],
@@ -168,7 +176,7 @@ struct SetupTasksView: View {
         StepPage(cta: picked.isEmpty ? "Done" : "Add \(plural(picked.count, "task"))", action: save) {
             Eyebrow(text: "Add what needs doing")
             Text("Tasks families often need").font(.title(28)).foregroundStyle(Color.navy)
-            Text("For \(stage.s). Tap to leave any out. They start in the shared jar, and you choose who does what next.").font(.body15).foregroundStyle(Color.muted)
+            Text("For \(stage.s). Tap to leave any out.").font(.body15).foregroundStyle(Color.muted)
             VStack(spacing: 0) {
                 ForEach(list, id: \.0) { t in
                     let on = picked.contains(t.0)
@@ -213,39 +221,83 @@ struct SetupTasksView: View {
     }
 
     private func save() {
-        let list = STARTER[store.careStage] ?? []
-        // Drop the ones left out, add the new ones.
-        for id in store.setupTasks { if let t = store.task(id), !picked.contains(t.n) { store.tasks.removeAll { $0.id == id } } }
-        store.setupTasks.removeAll { store.task($0) == nil }
-        let have = Set(store.setupTasks.compactMap { store.task($0)?.n })
-        for (i, t) in list.enumerated() where picked.contains(t.0) && !have.contains(t.0) {
-            let task = CareTask(id: "s\(store.tasks.count)\(i)", n: t.0, who: nil, w: Weight(rawValue: t.1)!, cat: t.2, kind: .once, date: addDays(3 + i % 5))
-            store.tasks.append(task)
-            store.setupTasks.append(task.id)
-        }
-        if store.setupTasks.isEmpty { store.say("Pick at least one task"); return }
-        store.setupDone("tasks")
+        if store.applyStarter(picked) { store.setupDone("tasks") }
     }
 }
 
 struct SetupCalendarView: View {
     @Environment(Store.self) private var store
-    @State private var connecting: String?
-    private let cals = [("Google Calendar", "Your Google account", "calendar"), ("Apple Calendar", "iCloud calendars on this phone", "applelogo"), ("Outlook", "Work or personal Microsoft account", "envelope")]
 
     var body: some View {
         StepPage(cta: "Done", enabled: !store.calendars.isEmpty, action: { store.setupDone("calendar") }) {
             Eyebrow(text: "Your calendar")
             Text("Bring in your calendar").font(.title(28)).foregroundStyle(Color.navy)
             Text("So tasks land on free time. Pick any you use.").font(.body15).foregroundStyle(Color.muted)
+            CalendarList()
+        }
+    }
+}
+
+// Drawn stand-ins for each calendar app's icon.
+struct CalIcon: View {
+    var kind: String
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        Group {
+            switch kind {
+            case "google":
+                ZStack {
+                    shape.fill(.white)
+                    VStack(spacing: 0) {
+                        Rectangle().fill(Color(hex: 0x4285F4)).frame(height: 5)
+                        Spacer(minLength: 0)
+                        HStack(spacing: 0) {
+                            Rectangle().fill(Color(hex: 0x34A853)); Rectangle().fill(Color(hex: 0xFBBC04)); Rectangle().fill(Color(hex: 0xEA4335))
+                        }.frame(height: 5)
+                    }
+                    .clipShape(shape)
+                    Text("31").font(.system(size: 16, weight: .bold)).foregroundStyle(Color(hex: 0x4285F4))
+                }
+            case "apple":
+                ZStack {
+                    shape.fill(.white)
+                    VStack(spacing: -2) {
+                        Text("TUE").font(.system(size: 8, weight: .semibold)).foregroundStyle(Color(hex: 0xFF3B30))
+                        Text("20").font(.system(size: 21, weight: .light)).foregroundStyle(.black)
+                    }
+                }
+            default:
+                ZStack {
+                    shape.fill(LinearGradient(colors: [Color(hex: 0x28A8EA), Color(hex: 0x0364B8)], startPoint: .topTrailing, endPoint: .bottomLeading))
+                    Image(systemName: "envelope.fill").font(.system(size: 13)).foregroundStyle(.white.opacity(0.55)).offset(x: 7, y: 3)
+                    Text("O").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 22, height: 22).background(Color(hex: 0x0A2767).opacity(0.85), in: .rect(cornerRadius: 5)).offset(x: -5)
+                }
+            }
+        }
+        .frame(width: 40, height: 40)
+        .overlay(shape.strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5))
+        .shadow(color: Color.navy.opacity(0.08), radius: 3, y: 1)
+        .accessibilityHidden(true)
+    }
+}
+
+// Google, Apple (iCloud) and Outlook calendars. Only busy times come in.
+struct CalendarList: View {
+    @Environment(Store.self) private var store
+    @State private var connecting: String?
+    private let cals = [("Google Calendar", "Google account", "google"), ("Apple Calendar", "iCloud", "apple"), ("Outlook", "Microsoft account", "outlook")]
+
+    var body: some View {
+        VStack(spacing: 14) {
             VStack(spacing: 0) {
                 ForEach(cals, id: \.0) { c in
                     let on = store.calendars.contains(c.0)
                     HStack(spacing: 12) {
-                        Image(systemName: c.2).font(.system(size: 18)).foregroundStyle(Color.shoalBlue).frame(width: 40, height: 40).background(Color.blueTint, in: .rect(cornerRadius: 10))
+                        CalIcon(kind: c.2)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(c.0).font(.app(15, .semibold)).foregroundStyle(Color.ink)
-                            Text(on ? "Connected · only busy times" : c.1).font(.meta).foregroundStyle(on ? Color.shoalBlue : Color.muted)
+                            Text(on ? "Connected" : c.1).font(.meta).foregroundStyle(on ? Color.shoalBlue : Color.muted)
                         }
                         Spacer()
                         if connecting == c.0 { ProgressView().controlSize(.small) }
@@ -294,7 +346,7 @@ struct SetupScheduleView: View {
         StepPage(cta: "Done", action: { store.setupDone("schedule") }) {
             Eyebrow(text: "Schedule")
             Text("Put tasks on the calendar").font(.title(28)).foregroundStyle(Color.navy)
-            Text("Pick a day for each, or make it weekly.\(store.calendars.isEmpty ? "" : " Busy times from your calendar are left alone.")").font(.body15).foregroundStyle(Color.muted)
+            Text("Pick a day for each, or make it weekly.").font(.body15).foregroundStyle(Color.muted)
             if store.pebbleOn {
                 PearlChip(label: "Place them on free days") { spread() }
             }
@@ -360,7 +412,7 @@ struct SetupSplitView: View {
         StepPage(cta: "Send the plan", action: send) {
             Eyebrow(text: "Who does what")
             Text("Choose who does what").font(.title(28)).foregroundStyle(Color.navy)
-            Text("Rings show how much room each person said they have. Anyone can trade later.").font(.body15).foregroundStyle(Color.muted)
+            Text("Rings show how much room each person has.").font(.body15).foregroundStyle(Color.muted)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(store.mainPeople) { p in
@@ -414,16 +466,7 @@ struct SetupSplitView: View {
 
     // Biggest tasks first, each to whoever has the most room left and can take it.
     private func suggest() {
-        let ids = store.setupList.sorted { (store.task($0)?.w.rawValue ?? 0) > (store.task($1)?.w.rawValue ?? 0) }
-        for id in ids { if let i = store.idx(id) { store.tasks[i].who = nil } }
-        for id in ids {
-            guard let i = store.idx(id) else { continue }
-            let t = store.tasks[i]
-            if let p = store.mainPeople.filter({ store.canTake($0, t) }).max(by: { store.room($0) < store.room($1) }) {
-                withAnimation(.snappy) { store.tasks[i].who = p.id }
-            }
-        }
-        store.pebbleDid("Suggested who does what for \(plural(ids.count, "task"))", how: "Balanced by size and free time")
+        store.splitFairly(store.setupList)
         store.say("Pebble balanced it by size and free time")
     }
 
@@ -431,5 +474,36 @@ struct SetupSplitView: View {
         let open = store.setupList.filter { store.task($0)?.who == nil }.count
         store.setupDone("split")
         store.say(open > 0 ? "Plan sent. \(plural(open, "task")) left open for anyone." : "Plan sent. Everyone gets a link.")
+    }
+}
+
+extension Store {
+    // Keep the picked starter tasks (and any written in), drop the rest. False if nothing is left.
+    func applyStarter(_ picked: Set<String>) -> Bool {
+        let list = DUTIES + (STARTER[careStage] ?? [])
+        for id in setupTasks { if let t = task(id), !picked.contains(t.n) { tasks.removeAll { $0.id == id } } }
+        setupTasks.removeAll { task($0) == nil }
+        let have = Set(setupTasks.compactMap { task($0)?.n })
+        for (i, t) in list.enumerated() where picked.contains(t.0) && !have.contains(t.0) {
+            let x = CareTask(id: "s\(tasks.count)\(i)", n: t.0, who: nil, w: Weight(rawValue: t.1)!, cat: t.2, kind: .once, date: addDays(3 + i % 5))
+            tasks.append(x)
+            setupTasks.append(x.id)
+        }
+        if setupTasks.isEmpty { say("Pick at least one task"); return false }
+        return true
+    }
+
+    // Biggest tasks first, each to whoever has the most hours left and can take it.
+    func splitFairly(_ ids: [String]) {
+        let order = ids.sorted { (task($0)?.w.rawValue ?? 0) > (task($1)?.w.rawValue ?? 0) }
+        for id in order { if let i = idx(id) { tasks[i].who = nil } }
+        for id in order {
+            guard let i = idx(id) else { continue }
+            let t = tasks[i]
+            if let p = mainPeople.filter({ canTake($0, t) }).max(by: { room($0) < room($1) }) {
+                withAnimation(.snappy) { tasks[i].who = p.id }
+            }
+        }
+        pebbleDid("Suggested who does what for \(plural(ids.count, "task"))", how: "Balanced by size and free time")
     }
 }

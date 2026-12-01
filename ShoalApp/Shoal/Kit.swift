@@ -1,279 +1,361 @@
 import SwiftUI
 
-// MARK: - Setup guide: jars, the first stone, then the rest
+// MARK: - Setup guide, run by Pebble
+// Pebble works out which stones go in each jar. You fill one jar at a time (the jar senses each stone),
+// then "Pair everything" pairs every stone to its task in one go.
 
 struct KitSetupView: View {
     @Environment(Store.self) private var store
     @State private var step = 0
-    @State private var heard = false
-    @State private var blink: String?
+    @State private var sensed: [String: Int] = [:]   // stones each jar has sensed, by person
+    @State private var paired = false
+    @State private var pairing = false
+    @State private var pairedJars = 0               // jars lit so far while pairing
+    @State private var glow = 0.0
     @State private var colors = false
-    @State private var more = false
+    @State private var plugged = 0                  // bases that have reported in
 
-    // Your urgent task first, else your first one.
-    private var first: CareTask? {
-        let yours = store.active.filter { $0.who == "you" }
-        return yours.first(where: \.urgent) ?? yours.first ?? store.active.first
+    // Steps 0–3 are the hardware: do you have a kit, unpack, jars on bases, plug in. `s` is the step after that.
+    private let pre = 4
+    private var s: Int { step < pre ? -1 : step - pre + (step == pre ? 0 : 1) }
+
+    // Everyone with tasks gets a jar. Their stones: one per open task, biggest first.
+    private var jars: [Person] { store.mainPeople.filter { !load($0.id).isEmpty } }
+    private func load(_ id: String) -> [CareTask] {
+        store.active.filter { $0.who == id }.sorted { $0.w.rawValue > $1.w.rawValue }
     }
+    private var total: Int { jars.reduce(0) { $0 + load($1.id).count } }
+    private var steps: Int { jars.count + 7 }   // unpack, bases, plug in, plan, one per jar, pair, glow, done
+    private var jarIndex: Int? { s >= 2 && s < 2 + jars.count ? s - 2 : nil }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button { if step == 0 { store.kitSetup = false } else { withAnimation(.snappy) { step -= 1 } } } label: {
+                Button { if step == 0 { back() } else { withAnimation(.snappy) { step -= 1 } } } label: {
                     Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).frame(width: 40, height: 40)
                 }
                 .accessibilityLabel("Back")
-                HStack(spacing: 4) {
-                    ForEach(1...8, id: \.self) { k in Capsule().fill(k <= step ? Color.shoalBlue : Color(hex: 0xd9e2ee)).frame(height: 5) }
-                }
-                Button("Skip") { store.kitSetup = false }.font(.app(15, .semibold))
+                StepProgress(value: Double(step) / Double(steps)).opacity(step == 0 ? 0 : 1)
+                    .accessibilityElement().accessibilityLabel("Step \(step) of \(steps)")
+                Button("Skip setup") { close() }.font(.app(15, .semibold)).foregroundStyle(.white.opacity(0.8)).opacity(step == 0 ? 0 : 1).disabled(step == 0)
             }
+            .foregroundStyle(.white)
             .padding(.horizontal, 14)
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) { page }
+                VStack(alignment: .leading, spacing: 14) {
+                    Label("Home kit", systemImage: "light.beacon.max").font(.app(13, .semibold)).textCase(.uppercase).tracking(0.8)
+                        .foregroundStyle(Color(hex: 0x8ec5ff))
+                    page
+                }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 20)
                     .id(step)
                     .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
             }
             footer.padding(.horizontal, 22).padding(.bottom, 10)
         }
-        .background(AppBackground())
+        .background(bg.ignoresSafeArea())
+        .environment(\.colorScheme, .dark)
+        .preferredColorScheme(.dark)
         .sheet(isPresented: $colors) { ColorsSheet() }
         .overlay(alignment: .top) { if let t = store.toast { ToastView(text: t).padding(.top, 4) } }
     }
 
+    private let bg = Color(hex: 0x0c1a30)
+
     private func next() { withAnimation(.snappy) { step += 1 } }
 
-    private func head(_ eyebrow: String, _ title: String, _ sub: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Eyebrow(text: eyebrow)
-            Text(title).font(.title(28)).foregroundStyle(Color.navy).fixedSize(horizontal: false, vertical: true)
-            Text(sub).font(.body15).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+    // During onboarding the kit is the last stage, so leaving it lands on Home; later it's a cover.
+    private func close() {
+        if store.onboarded { store.kitSetup = false } else { withAnimation(.smooth(duration: 0.45)) { store.onboarded = true } }
+    }
+    private func back() { if store.onboarded { store.kitSetup = false } else { store.step(store.kitBack) } }
+
+    private func card<V: View>(_ pad: CGFloat = 16, _ radius: CGFloat = 22, @ViewBuilder _ c: () -> V) -> some View {
+        c().padding(pad).background(Color.white.opacity(0.07), in: .rect(cornerRadius: radius))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(.white.opacity(0.08), lineWidth: 1))
+    }
+
+    // Stand-in for the base talking to each jar: one jar at a time, about a second each.
+    private func pairAll() {
+        withAnimation(.snappy) { pairing = true; pairedJars = 0 }
+        Task {
+            for p in jars {
+                try? await Task.sleep(for: .seconds(1.1))
+                for t in load(p.id) { store.pair(t.id) }
+                withAnimation(.easeOut(duration: 0.5)) { pairedJars += 1 }
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+            try? await Task.sleep(for: .seconds(0.4))
+            withAnimation(.snappy) { paired = true; pairing = false }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
     }
 
-    private func stage<V: View>(tall: Bool = false, @ViewBuilder _ c: () -> V) -> some View {
+    private func head(_ title: String, _ sub: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.title(32)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+            if let sub { Text(sub).font(.app(17)).foregroundStyle(.white.opacity(0.65)).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private func pebbleSays(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image("pebble_think_01").resizable().scaledToFit().frame(width: 52, height: 52)
+            Text(text).font(.app(17)).foregroundStyle(.white)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(.white.opacity(0.1), in: .rect(cornerRadius: 18))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func stage<V: View>(@ViewBuilder _ c: () -> V) -> some View {
         VStack(spacing: 14) { c() }
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity).frame(minHeight: tall ? 250 : 190)
+            .padding(.vertical, 22).padding(.horizontal, 12)
+            .frame(maxWidth: .infinity).frame(minHeight: 300)
             .background(RadialGradient(colors: [Color(hex: 0x1d3a66), Color(hex: 0x0e1f3a)], center: .center, startRadius: 10, endRadius: 260), in: .rect(cornerRadius: 26))
     }
 
     private func pill(_ s: String) -> some View {
-        Text(s).font(.app(13, .semibold)).foregroundStyle(.white)
-            .padding(.horizontal, 12).padding(.vertical, 6).background(.white.opacity(0.14), in: .capsule)
+        Text(s).font(.app(15, .semibold)).foregroundStyle(.white)
+            .padding(.horizontal, 14).padding(.vertical, 8).background(.white.opacity(0.14), in: .capsule)
+    }
+
+    private func counts(_ ts: [CareTask]) -> String {
+        Weight.allCases.reversed().compactMap { w in
+            let n = ts.filter { $0.w == w }.count
+            return n > 0 ? "\(n) \(w.label.lowercased())" : nil
+        }.joined(separator: " · ")
+    }
+
+    private func jarStones(_ id: String, upTo n: Int? = nil, lit: Bool) -> [JarStone] {
+        let ts = load(id)
+        return Array(ts.prefix(n ?? ts.count)).map { t in
+            lit ? t.jarStone : JarStone(id: t.id, state: .done, w: t.w, dark: t.kind == .repeating)
+        }
+    }
+
+    private var jarW: CGFloat { min(72, 240 / CGFloat(max(jars.count, 1))) }
+
+    // A jar sitting on its base; the base's light shows it has power.
+    private func onBase(_ p: Person, jar: Bool, lit: Bool) -> some View {
+        VStack(spacing: 6) {
+            VStack(spacing: 0) {
+                JarBody(stones: [], width: jarW).opacity(jar ? 1 : 0.15)
+                ZStack {
+                    Capsule().fill(LinearGradient(colors: [Color.white.opacity(0.22), Color.white.opacity(0.08)], startPoint: .top, endPoint: .bottom))
+                    Circle().fill(lit ? Color(hex: 0x6fd08c) : .white.opacity(0.25)).frame(width: 5, height: 5)
+                        .shadow(color: lit ? Color(hex: 0x6fd08c) : .clear, radius: 4)
+                }
+                .frame(width: jarW + 10, height: 14)
+                .shadow(color: Color(hex: 0x6fb3ff, lit ? 0.5 : 0), radius: 10)
+            }
+            Text(p.name).font(.app(15, .semibold)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+        }
     }
 
     @ViewBuilder private var page: some View {
-        let main = store.mainPeople
-        switch step {
-        case 0:
-            head("Setup · about 5 minutes", "Your plan is ready", "\(plural(store.active.count, "task")), shared by \(main.count) of you. Next, set up the jars and pair your first stone.")
-            FamilyShelf(width: 66).padding(.vertical, 10).glassCard()
-            steps([("Set up the jars", "One per person, about a minute"), ("Pair your first stone", "Tap it to one of your tasks"), ("Try it out", "Find a stone and see the glow")])
-        case 1:
-            let others = store.people.filter { $0.tier != .main }.map(\.name)
-            head("Step 1 of 8", "Set up the jars", "One jar for each person who takes on tasks.\(others.isEmpty ? "" : " \(others.joined(separator: ", ")) can follow along without one.")")
-            let jw: CGFloat = main.count > 4 ? 248 / CGFloat(main.count) : 62
-            HStack(spacing: 8) { ForEach(main) { p in VStack(spacing: 4) { JarBody(stones: [], width: jw); Text(p.name).font(.app(12.5, .semibold)).lineLimit(1).minimumScaleFactor(0.8) } } }
-                .frame(maxWidth: .infinity).padding(.vertical, 10).glassCard()
-            steps([("Plug in the base", "It powers the jars and charges spare stones"), ("Snap on one jar per person", "Use only as many as you need"),
-                   ("Write a name on each lid", main.map(\.name).joined(separator: ", "))])
-        case 2:
-            let w = first?.w ?? .medium
-            head("Step 2 of 8 · First stone", "Pick up a \(w.label.lowercased()) stone",
-                 "\(first.map { "“\($0.n)” is a \(w.label.lowercased()) task, so it gets a \(w.label.lowercased()) stone. " } ?? "")Lift one from the round end of the base. It glows \(store.colors.name(.open)) when it's ready to pair.")
-            stage(tall: true) {
-                Stone(state: .open, w: w, base: 110).phaseAnimator([1, 1.06]) { v, s in v.scaleEffect(s) } animation: { _ in .easeInOut(duration: 1.5) }
-                Text("\(w.label) stone · \(store.colors.name(.open)) glow · ready to pair").font(.app(13)).foregroundStyle(.white.opacity(0.8))
-            }
-            HStack {
-                ForEach(Weight.allCases) { k in
-                    VStack(spacing: 6) {
-                        Stone(state: .open, w: k, base: 26).frame(height: 30)
-                        Text(k.label).font(.app(13, .semibold)).foregroundStyle(Color.ink)
-                        Text("\(store.stones.filter { $0.size == k }.count) in the kit").font(.app(11.5)).foregroundStyle(Color.muted)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 10)
-                    .background(k == w ? Color.blueTint : .clear, in: .rect(cornerRadius: 14))
-                }
-            }
-            .glassCard(padding: 8)
-        case 3:
-            head("Step 3 of 8 · First stone", "Hold it to your phone", "Touch the stone to the back of your phone. This is the only screen that listens for stones, so nothing pairs by accident.")
+        if step == 0 {
+            head("Do you have a Shoal home kit?", "Jars and stones that glow with each person's tasks.")
             stage {
-                if heard, let t = first {
-                    t.stone(base: 90)
-                    pill("✓ \(store.stoneOf(t.id)?.label ?? store.freeStone(t.w)?.label ?? "Stone") found · \((store.stoneOf(t.id) ?? store.freeStone(t.w))?.size.label ?? "")")
-                } else {
-                    Stone(state: .open, w: first?.w ?? .medium, base: 90).phaseAnimator([0.94, 1.04]) { v, s in v.scaleEffect(s) } animation: { _ in .easeInOut(duration: 0.9) }
-                    HStack(spacing: 6) { ProgressView().tint(.white).controlSize(.small); Text("Listening for a stone…") }
-                        .font(.app(13, .semibold)).foregroundStyle(.white)
-                }
-            }
-            .task { if !heard { try? await Task.sleep(for: .seconds(1.8)); withAnimation(.spring) { heard = true } } }
-            if let t = first { pairTo(t) }
-        case 4:
-            if let t = first {
-                let st = t.state
-                head("Step 4 of 8 · First stone", "Paired. Now drop it in your jar.",
-                     "Your stone now glows \(store.colors.name(st)) because \(st == .urgent ? "the task is urgent. Once it's underway, it turns \(store.colors.name(.progress))." : st == .progress ? "someone is on it. It turns \(store.colors.name(.urgent)) when it's due soon." : "no one has it yet.")")
-                stage(tall: true) {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 24)).foregroundStyle(Color(hex: 0x6fd08c))
-                    t.stone(base: 110)
-                    pill("\(st.short) · \(store.colors.name(st))")
-                    Text("\(t.n) · \(store.name(t.who))").font(.app(13)).foregroundStyle(.white.opacity(0.8))
-                }
-            }
-        case 5:
-            if let t = first {
-                head("Step 5 of 8 · Try it", "Find a stone", "Tap Find stone on any task. Its stone blinks so you can spot it in the jar.")
-                stage {
-                    FamilyShelf(width: 92, blink: blink, only: "you", names: false, dark: true)
-                    pill("Blinking").opacity(blink != nil ? 1 : 0) // keeps the jar from jumping
-                }
-                TaskLine(t: t, action: {}).allowsHitTesting(false).glassCard(padding: 12)
-                if blink != nil { SectionH(text: "Did it blink?") }
-            }
-        case 6:
-            head("Step 6 of 8 · Try it", "What the glow means", "Every stone tells you where its task stands, right from the jar.")
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                ForEach([StoneState.urgent, .progress, .open, .done], id: \.self) { s in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Stone(state: s, base: 34).frame(height: 34)
-                        Text(s.short).font(.app(15, .semibold)).foregroundStyle(Color.ink)
-                        Text(s.meaning).font(.app(12)).foregroundStyle(Color.muted)
+                HStack(alignment: .bottom, spacing: 10) {
+                    ForEach(Array([["urgent", "progress", "open"], ["progress", "open", "open", "done"], ["open", "progress"]].enumerated()), id: \.offset) { _, st in
+                        SampleJar(states: st, width: 72)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading).glassCard(radius: 18, padding: 12)
                 }
             }
-            VStack(alignment: .leading, spacing: 10) {
-                kind(Stone(state: .open, w: .small, base: 26), "Light stone", "One-time task")
-                kind(Stone(state: .open, w: .small, dark: true, base: 26), "Dark stone", "Ongoing task")
-                Text("Both kinds glow the same colors. At home, urgent stones pulse.").font(.app(12.5)).foregroundStyle(Color.muted)
-            }
-            .glassCard()
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(Weight.allCases) { w in kind(Stone(state: .open, w: w, base: 26), "\(w.label) stone", w.hint) }
-                Text("A full jar of big stones means someone's carrying a lot.").font(.app(12.5)).foregroundStyle(Color.muted)
-            }
-            .glassCard()
-            Button("Choose your own colors") { colors = true }.buttonStyle(GhostButton())
-        case 7:
-            head("Step 7 of 8 · Try it", "Stones charge in the jar", "The jars sit on the base, so every stone charges while it's in a jar. Spare stones charge on the round end. You never have to move a stone just to charge it.")
-            stage {
-                HStack(spacing: 20) {
-                    VStack(spacing: 6) { Stone(state: .done, base: 40).opacity(0.5); Text("Left out, it fades").font(.app(12)) }
-                    Image(systemName: "arrow.right").font(.system(size: 16, weight: .semibold))
-                    VStack(spacing: 6) { Stone(state: .open, base: 40); Text("Back in a jar").font(.app(12)) }
-                }
-                .foregroundStyle(.white.opacity(0.85))
-                HStack(spacing: 8) {
-                    ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.18)).frame(width: 52, height: 20) }
-                    Capsule().fill(.white.opacity(0.18)).frame(width: 60, height: 20).overlay(Stone(state: .open, w: .small, base: 18))
-                }
-                HStack { Text("Jars charge here"); Spacer(); Text("Spares charge here") }.font(.app(11.5, .semibold)).foregroundStyle(Color(hex: 0x8cc4f6)).padding(.horizontal, 30)
-            }
-            Text("If a stone stays out, like on a table, we'll let you know before it runs low.").font(.app(13)).foregroundStyle(Color.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity)
-        default:
-            let paired = store.stones.filter { $0.task != nil }.count
-            let list = store.active.filter { $0.who != nil }.sorted { ($0.who == "you" ? 0 : 1) < ($1.who == "you" ? 0 : 1) }
-            head("Step 8 of 8 · Almost done", "Pair the rest", "Each task takes a stone its size: S, M or L. Pair them now, or anyone can pair their own later.")
-            VStack(alignment: .leading, spacing: 8) {
-                HStack { Text("\(paired) of \(store.stones.count) paired").font(.app(15, .semibold)); Spacer(); Text("\(store.stones.count - paired) to go").font(.meta).foregroundStyle(Color.muted) }
-                ProgressView(value: Double(paired), total: Double(store.stones.count)).tint(.shoalBlue)
-            }
-            .glassCard()
-            VStack(spacing: 0) {
-                ForEach(more ? list : Array(list.prefix(5))) { t in
-                    HStack {
-                        TaskLine(t: t, action: {}).allowsHitTesting(false)
-                        if store.stoneOf(t.id) != nil {
-                            Text("✓ Paired").font(.app(13, .semibold)).foregroundStyle(Color.shoalBlue)
-                        } else {
-                            Button("Pair \(t.w.label.prefix(1))") {
-                                if let s = store.pair(t.id) { store.say("\(s.label) paired · \(s.size.label.lowercased())") } else { store.say("All \(store.stones.count) stones are in use") }
-                            }
-                            .font(.app(13.5, .semibold)).padding(.horizontal, 12).frame(height: 30).background(Color.blueTint, in: .capsule)
-                            .accessibilityLabel("Pair a \(t.w.label.lowercased()) stone")
+            Text("You can set it up later from Settings.").font(.app(15)).foregroundStyle(.white.opacity(0.65))
+        } else if step == 1 {
+            head("Unpack your kit", "One jar and one base for each person.")
+            card(16) { VStack(alignment: .leading, spacing: 14) {
+                ForEach([("cylinder", "\(jars.count) jars", "For " + ListFormatter.localizedString(byJoining: jars.map { $0.id == "you" ? "you" : $0.name })),
+                         ("circle.circle", "\(jars.count) bases", "Each jar sits on its own base"),
+                         ("powerplug", "\(jars.count) power cables", "USB-C, one per base"),
+                         ("capsule.portrait", "\(store.stones.count) stones", "Small, medium and large")], id: \.1) { r in
+                    HStack(spacing: 14) {
+                        Image(systemName: r.0).font(.system(size: 20, weight: .medium)).foregroundStyle(Color(hex: 0x8ec5ff)).frame(width: 30)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(r.1).font(.app(17, .semibold)).foregroundStyle(.white)
+                            Text(r.2).font(.app(14.5)).foregroundStyle(.white.opacity(0.65))
                         }
                     }
                 }
-                if list.count > 5 {
-                    Button(more ? "Show fewer" : "+ \(list.count - 5) more tasks") { withAnimation(.snappy) { more.toggle() } }
-                        .font(.app(14, .semibold)).padding(.top, 8)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading) }
+            Text("Stick a name label on each jar.").font(.app(15)).foregroundStyle(.white.opacity(0.65))
+        } else if step == 2 {
+            head("Set each jar on a base", "Put them somewhere you pass every day.")
+            stage {
+                HStack(alignment: .bottom, spacing: 10) { ForEach(jars) { p in onBase(p, jar: true, lit: false) } }
+                pill("Kitchen counter or entryway works well")
+            }
+        } else if step == 3 {
+            let all = plugged >= jars.count
+            head(all ? "All bases on" : "Plug in the bases", all ? "Each base lit up green." : "One cable per base. The light turns green.")
+            stage {
+                HStack(alignment: .bottom, spacing: 10) {
+                    ForEach(Array(jars.enumerated()), id: \.element.id) { i, p in onBase(p, jar: true, lit: i < plugged) }
+                }
+                if all { pill("✓ \(jars.count) of \(jars.count) connected") } else {
+                    HStack(spacing: 8) {
+                        ProgressView().tint(.white).controlSize(.small)
+                        Text("Looking for bases · \(plugged) of \(jars.count)").font(.app(15, .semibold)).foregroundStyle(.white)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8).background(.white.opacity(0.14), in: .capsule)
                 }
             }
-            .glassCard(padding: 12)
+            .task(id: step) {
+                // Stand-in for each base reporting in over Bluetooth once it has power.
+                while plugged < jars.count {
+                    try? await Task.sleep(for: .seconds(1.0))
+                    if Task.isCancelled { return }
+                    withAnimation(.easeOut(duration: 0.4)) { plugged += 1 }
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            }
+        } else if s == 0 {
+            head("Set up your home kit")
+            pebbleSays("I planned the stones. One per task, bigger tasks get bigger stones.")
+            card(14) { VStack(spacing: 0) {
+                ForEach(jars) { p in
+                    if p.id != jars.first?.id { Rectangle().fill(.white.opacity(0.1)).frame(height: 1) }
+                    HStack(spacing: 12) {
+                        Avatar(p: p, size: 46)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(p.name).font(.app(18, .semibold)).foregroundStyle(.white)
+                            Text(counts(load(p.id))).font(.app(14.5)).foregroundStyle(.white.opacity(0.65))
+                        }
+                        Spacer()
+                        HStack(spacing: -4) {
+                            ForEach(load(p.id).prefix(6)) { t in Stone(state: .open, w: t.w, dark: t.kind == .repeating, base: 22) }
+                        }
+                    }
+                    .padding(.vertical, 12)
+                }
+            } }
+            Text("\(total) stones · your kit has \(store.stones.count)").font(.app(15)).foregroundStyle(.white.opacity(0.65)).frame(maxWidth: .infinity)
+        } else if let k = jarIndex {
+            let p = jars[k], ts = load(p.id), n = sensed[p.id] ?? 0
+            head("Fill \(p.id == "you" ? "your" : "\(p.name)'s") jar", "Jar \(k + 1) of \(jars.count)")
+            stage {
+                JarBody(stones: jarStones(p.id, upTo: n, lit: false), width: 150)
+                    .animation(.spring(duration: 0.4), value: n)
+                pill(n >= ts.count ? "✓ All \(ts.count) in" : "Sensed \(n) of \(ts.count)…")
+            }
+            card(18) { VStack(spacing: 14) {
+                ForEach(Weight.allCases.reversed()) { w in
+                    let need = ts.filter { $0.w == w }.count
+                    if need > 0 {
+                        let got = min(need, ts.prefix(n).filter { $0.w == w }.count)
+                        HStack(spacing: 12) {
+                            Stone(state: .open, w: w, base: 34).frame(width: 50, height: 40)
+                            Text("\(need) \(w.label.lowercased())").font(.app(19, .semibold)).foregroundStyle(.white)
+                            Spacer()
+                            Image(systemName: got >= need ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 26)).foregroundStyle(got >= need ? Color.shoalBlue : .white.opacity(0.3))
+                                .contentTransition(.symbolEffect(.replace))
+                        }
+                    }
+                }
+            } }
+            .task(id: step) {
+                // Stand-in for the jar sensing each stone as it drops in.
+                while (sensed[p.id] ?? 0) < ts.count {
+                    try? await Task.sleep(for: .seconds(0.7))
+                    if Task.isCancelled { return }
+                    withAnimation(.spring(duration: 0.4)) { sensed[p.id, default: 0] += 1 }
+                }
+            }
+        } else if s == jars.count + 2 {
+            head(paired ? "All paired" : pairing ? "Pairing…" : "Pair everything", paired ? "Every stone knows its task." : pairing ? "Keep the jars on the base." : "Pebble matches each stone to its task.")
+            stage {
+                HStack(alignment: .bottom, spacing: 10) {
+                    ForEach(Array(jars.enumerated()), id: \.element.id) { i, p in
+                        VStack(spacing: 6) {
+                            JarBody(stones: jarStones(p.id, lit: i < pairedJars), width: jars.count > 4 ? 290 / CGFloat(jars.count) : 72)
+                                .opacity(pairing && i == pairedJars ? 0.75 : 1)
+                                .phaseAnimator([false, true], trigger: pairing && i == pairedJars) { v, on in v.scaleEffect(on && pairing && i == pairedJars ? 1.04 : 1) }
+                                .animation(.easeOut(duration: 0.5), value: pairedJars)
+                            Text(p.name).font(.app(15, .semibold)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+                        }
+                    }
+                }
+                if pairing && !paired {
+                    HStack(spacing: 8) {
+                        ProgressView().tint(.white).controlSize(.small)
+                        Text("Pairing \(pairedJars < jars.count ? (jars[pairedJars].id == "you" ? "your" : jars[pairedJars].name + "'s") : "") stones · \(pairedJars) of \(jars.count) jars")
+                            .font(.app(15, .semibold)).foregroundStyle(.white)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8).background(.white.opacity(0.14), in: .capsule)
+                } else {
+                    pill(paired ? "✓ \(total) stones paired" : "\(total) stones ready")
+                }
+            }
+        } else if s == jars.count + 3 {
+            head("What the glow means")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach([StoneState.urgent, .progress, .open, .done], id: \.self) { s in
+                    card(16, 20) { VStack(alignment: .leading, spacing: 6) {
+                        Stone(state: s, base: 44).frame(height: 44)
+                        Text(s.short).font(.app(18, .semibold)).foregroundStyle(.white)
+                        Text(s.meaning).font(.app(14.5)).foregroundStyle(.white.opacity(0.65))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading) }
+                }
+            }
+            Text("Dark stones are ongoing tasks.").font(.app(15)).foregroundStyle(.white.opacity(0.65))
+            Button("Choose your own colors") { colors = true }.font(.app(16, .semibold)).foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 50).overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 1))
+        } else {
+            head("You're set up")
+            stage {
+                HStack(alignment: .bottom, spacing: 10) {
+                    ForEach(jars) { p in Jar(who: p.id, width: jars.count > 4 ? 290 / CGFloat(jars.count) : 72) }
+                }
+                pill("Most days: glance, done")
+            }
+            pebbleSays("Setup was the heavy part. From here, the jars do the remembering.")
         }
     }
 
     @ViewBuilder private var footer: some View {
-        switch step {
-        case 0: VStack(spacing: 6) { Button("Start setup", action: next).buttonStyle(PrimaryButton()); Button("Do it later") { store.kitSetup = false }.font(.app(15, .semibold)).frame(height: 36) }
-        case 1: Button("The jars are on", action: next).buttonStyle(PrimaryButton())
-        case 2: Button("I've got one", action: next).buttonStyle(PrimaryButton())
-        case 3:
+        if step == 0 {
             VStack(spacing: 6) {
-                Button("It's paired") {
-                    if let t = first, let s = store.pair(t.id) { store.say("\(s.label) paired · \(s.size.label.lowercased())") }
-                    next()
-                }
-                .buttonStyle(PrimaryButton(enabled: heard)).disabled(!heard)
-                Button("Stone not lighting up?") { store.say("Set it in a jar or on the base for 10 minutes, then try again") }
-                    .font(.app(15, .semibold)).frame(height: 36)
+                Button("Yes, set it up", action: next).buttonStyle(PrimaryButton())
+                Button("No, skip for now") { close() }.font(.app(15, .semibold)).foregroundStyle(.white.opacity(0.75)).frame(height: 40)
             }
-        case 4: Button("It's in my jar", action: next).buttonStyle(PrimaryButton())
-        case 5:
-            if blink == nil {
-                Button("Find stone") { blink = first?.id }.buttonStyle(PrimaryButton())
+        } else if step == 1 {
+            Button("Everything's here", action: next).buttonStyle(PrimaryButton())
+        } else if step == 2 {
+            Button("Jars are on their bases", action: next).buttonStyle(PrimaryButton())
+        } else if step == 3 {
+            let all = plugged >= jars.count
+            Button(all ? "Next" : "Waiting for bases…", action: next).buttonStyle(PrimaryButton(enabled: all)).disabled(!all)
+        } else if s == 0 {
+            Button("Looks right", action: next).buttonStyle(PrimaryButton())
+        } else if let k = jarIndex {
+            let p = jars[k], full = (sensed[p.id] ?? 0) >= load(p.id).count
+            VStack(spacing: 6) {
+                Button(k == jars.count - 1 ? "Done filling" : "Next jar", action: next).buttonStyle(PrimaryButton(enabled: full)).disabled(!full)
+                Button("Skip this jar") { sensed[p.id] = load(p.id).count; next() }.font(.app(15, .semibold)).foregroundStyle(.white.opacity(0.75)).frame(height: 36)
+            }
+        } else if s == jars.count + 2 {
+            if paired {
+                Button("Next", action: next).buttonStyle(PrimaryButton())
             } else {
-                HStack(spacing: 10) {
-                    Button("Not yet") { store.say("Lift the lid and look again. It blinks for 30 seconds."); blink = nil; Task { try? await Task.sleep(for: .seconds(0.1)); blink = first?.id } }
-                        .buttonStyle(GhostButton())
-                    Button("Yes, I see it") { blink = nil; next() }.buttonStyle(PrimaryButton())
-                }
+                Button(pairing ? "Pairing…" : "Pair everything") { pairAll() }
+                    .buttonStyle(PrimaryButton(enabled: !pairing)).disabled(pairing)
             }
-        case 6: Button("Next", action: next).buttonStyle(PrimaryButton())
-        case 7: Button("Got it", action: next).buttonStyle(PrimaryButton())
-        default:
-            VStack(spacing: 6) {
-                Button("Go to Home") {
-                    store.setup?.insert("stones")
-                    store.kitSetup = false
-                    store.tab = 0
-                    store.say("Your kit is set up")
-                }
-                .buttonStyle(PrimaryButton())
-                Button("Do this later") { store.kitSetup = false }.font(.app(15, .semibold)).frame(height: 36)
+        } else if s == jars.count + 3 {
+            Button("Next", action: next).buttonStyle(PrimaryButton())
+        } else {
+            Button("Go to Home") {
+                store.setup?.insert("stones")
+                store.tab = 0
+                close()
             }
+            .buttonStyle(PrimaryButton())
         }
-    }
-
-    private func steps(_ rows: [(String, String)]) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { k, r in StepRow(n: k + 1, t: r.0, d: r.1) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard()
-    }
-
-    private func kind(_ s: Stone, _ t: String, _ d: String) -> some View {
-        HStack(spacing: 12) {
-            s.frame(width: 40)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(t).font(.app(14.5, .semibold)).foregroundStyle(Color.ink)
-                Text(d).font(.app(12.5)).foregroundStyle(Color.muted)
-            }
-        }
-    }
-
-    private func pairTo(_ t: CareTask) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Eyebrow(text: "Pairing it to")
-            TaskLine(t: t, action: {}).allowsHitTesting(false)
-        }
-        .glassCard(padding: 12)
     }
 }
 
@@ -566,7 +648,7 @@ struct StonesView: View {
 
         return Page {
             Text("Stones").font(.title()).foregroundStyle(Color.navy)
-            Text("\(store.stones.count) stones (S, M and L) · \(paired) paired. Stones charge in the jars and on the base.").font(.body15).foregroundStyle(Color.muted)
+            Text("\(store.stones.count) stones · \(paired) paired").font(.body15).foregroundStyle(Color.muted)
             HStack(spacing: 8) {
                 chip("All", "all")
                 chip("Unpaired \(store.stones.count - paired)", "unpaired")
@@ -647,7 +729,7 @@ struct StoneDetailView: View {
                 if s.out {
                     HStack(spacing: 10) {
                         Stone(state: .done, w: .small, base: 18)
-                        Text("Put it back in a jar or on the base and it charges on its own.").font(.app(13.5)).foregroundStyle(Color.ink)
+                        Text("Put it back in a jar to charge.").font(.app(13.5)).foregroundStyle(Color.ink)
                     }
                     .glassCard(padding: 12)
                 }

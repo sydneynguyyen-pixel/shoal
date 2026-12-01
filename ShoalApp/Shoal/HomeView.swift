@@ -103,30 +103,70 @@ struct KitLine: View {
     var body: some View {
         let out = store.stones.filter(\.out).count
         let move = store.moveStones.first
-        HStack(spacing: 12) {
-            Image(systemName: "shippingbox").font(.system(size: 17)).foregroundStyle(Color.navy)
-                .frame(width: 36, height: 36).background(Color.blueTint, in: .circle)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Home kit").font(.app(15, .semibold)).foregroundStyle(Color.ink)
-                if let move, let t = store.task(move.key) {
-                    Text("Move the \(t.w.label.lowercased()) stone to \(store.name(move.value))'s jar").font(.app(13, .semibold)).foregroundStyle(Color.amber)
-                } else {
-                    Text(out > 0 ? "\(plural(out, "stone")) needs charging" : "\(store.stones.count) stones · all in place")
-                        .font(.app(13)).foregroundStyle(out > 0 ? Color.amber : Color.muted)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Home kit").font(.title(24)).foregroundStyle(.white)
+                    HStack(spacing: 6) {
+                        Circle().fill(out > 0 || move != nil ? Color(hex: 0xf6d27c) : Color(hex: 0x6fd08c)).frame(width: 8, height: 8)
+                        if let move, let t = store.task(move.key) {
+                            Text("Move the \(t.w.label.lowercased()) stone to \(store.name(move.value))'s jar")
+                        } else {
+                            Text(out > 0 ? "\(plural(out, "stone")) needs charging" : "\(store.stones.count) stones · all in place")
+                        }
+                    }
+                    .font(.app(14, .medium)).foregroundStyle(.white.opacity(0.8))
                 }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white.opacity(0.5)).padding(.top, 6)
             }
-            Spacer(minLength: 4)
+            KitBase()
             if let move {
-                Button("Done") { withAnimation(.snappy) { _ = store.moveStones.removeValue(forKey: move.key) }; store.say("Stone paired to \(store.name(move.value))") }
-                    .font(.app(14, .semibold)).foregroundStyle(Color.shoalBlue)
-            } else {
-                Chevron()
+                Button("Done, it's moved") { withAnimation(.snappy) { _ = store.moveStones.removeValue(forKey: move.key) }; store.say("Stone paired to \(store.name(move.value))") }
+                    .font(.app(15, .semibold)).foregroundStyle(Color(hex: 0x0c1a30))
+                    .frame(maxWidth: .infinity, minHeight: 44).background(.white, in: .capsule)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(.white.opacity(0.6), in: .rect(cornerRadius: 20))
+        .padding(18)
+        .background(RadialGradient(colors: [Color(hex: 0x1d3a66), Color(hex: 0x0c1a30)], center: .bottom, startRadius: 10, endRadius: 300), in: .rect(cornerRadius: 24))
         .contentShape(.rect)
         .onTapGesture { store.go(.kit) }
+    }
+}
+
+// The kit as you'd see it on the counter: paired stones glowing on the charging base, any that are off it set apart.
+struct KitBase: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        // The family's live stones, mixed across yellow, ice blue and white, like the jars on the kit page.
+        let live = store.mainPeople.flatMap { store.mine($0.id) }.filter { !$0.done }
+        let groups = [StoneState.urgent, .progress, .open].map { st in live.filter { $0.state == st } }
+        let paired = (0..<7).flatMap { i in groups.compactMap { i < $0.count ? $0[i] : nil } }.prefix(7)
+        let off = store.stones.filter(\.out).prefix(1)
+        HStack(alignment: .bottom, spacing: 18) {
+            ZStack(alignment: .bottom) {
+                // The base: a soft lit tray.
+                Capsule().fill(LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.05)], startPoint: .top, endPoint: .bottom))
+                    .overlay(Capsule().strokeBorder(Color(hex: 0x8ec5ff, 0.35), lineWidth: 1))
+                    .frame(height: 22)
+                    .shadow(color: Color(hex: 0x6fb3ff, 0.35 * store.glow.lit), radius: 14, y: 2)
+                HStack(alignment: .bottom, spacing: 6) {
+                    ForEach(Array(paired)) { t in t.stone(base: 26, lit: store.glow.lit) }
+                }
+                .padding(.bottom, 9)
+            }
+            .frame(maxWidth: .infinity)
+            ForEach(Array(off)) { s in
+                VStack(spacing: 6) {
+                    Stone(state: .done, w: s.size, base: 28, lit: 0)
+                        .overlay(Ellipse().strokeBorder(Color(hex: 0xf6d27c), lineWidth: 1.5).padding(-5))
+                    Label("\(s.battery)%", systemImage: "battery.25").font(.app(12, .semibold)).foregroundStyle(Color(hex: 0xf6d27c))
+                }
+            }
+        }
+        .padding(.top, 6)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(paired.count) stones on the base, \(off.count) off charging")
     }
 }
 
@@ -181,18 +221,33 @@ struct JarTile: View {
     var body: some View {
         let all = store.mine("you"), left = all.filter { !$0.done }.sorted { $0.date < $1.date }, urg = left.filter(\.urgent).count
         Button { store.go(.myJar) } label: {
-            HStack(spacing: 14) {
-                KitRing(f: all.isEmpty ? 0 : Double(all.count - left.count) / Double(all.count), size: 48, line: 4, tint: Color.shoalBlue)
-                    .overlay(Text("\(left.count)").font(.app(17, .semibold)).monospacedDigit().foregroundStyle(Color.ink))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Your jar").font(.app(16, .semibold)).foregroundStyle(Color.ink)
-                    Text(left.isEmpty ? "Nothing left" : "Next: \(left[0].n)").foregroundStyle(urg > 0 ? Color.amber : Color.muted)
-                        .font(.app(13.5)).lineLimit(1)
+            HStack(alignment: .center, spacing: 18) {
+                Jar(who: "you", width: 78)
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Your jar").font(.title(24)).foregroundStyle(Color.navy)
+                        Text(left.isEmpty ? "Nothing left" : "\(plural(left.count, "task")) · \(store.load("you"))h")
+                            .font(.app(14)).foregroundStyle(Color.muted)
+                    }
+                    if let t = left.first {
+                        HStack(spacing: 8) {
+                            Stone(state: t.state, w: t.w, base: 18).frame(width: 24)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("Next").font(.app(11.5, .semibold)).foregroundStyle(urg > 0 ? Color.amber : Color.blueLabel)
+                                Text(t.n).font(.app(14.5, .semibold)).foregroundStyle(Color.ink).lineLimit(1)
+                            }
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 7)
+                        .background(.white.opacity(0.75), in: .rect(cornerRadius: 14))
+                    }
                 }
-                Spacer(minLength: 4)
+                Spacer(minLength: 0)
                 Chevron()
             }
-            .homeTile()
+            .padding(18)
+            .background(LinearGradient(colors: [Color(hex: 0xe6f1ff), Color(hex: 0xfdfaf4)], startPoint: .topLeading, endPoint: .bottomTrailing), in: .rect(cornerRadius: 24))
+            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white, lineWidth: 1.5))
+            .shadow(color: Color(hex: 0x13315d, 0.08), radius: 14, y: 6)
         }
         .buttonStyle(Pressable())
     }

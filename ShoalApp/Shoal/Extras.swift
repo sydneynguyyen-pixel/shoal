@@ -399,7 +399,7 @@ struct ResourceSheet: View {
                         }
                     }
                     .glassCard(padding: 12)
-                    Text("Opens in your browser. Shoal isn't connected to these sites.").font(.app(13)).foregroundStyle(Color.muted)
+                    Text("Opens in your browser.").font(.app(13)).foregroundStyle(Color.muted)
                     if r.gentle {
                         Button("Talk to Rosa") { CallAction(store: store, openURL: openURL)("Rosa", "(408) 555-0167") }
                             .buttonStyle(GhostButton()).padding(.top, 6)
@@ -512,7 +512,7 @@ struct RecapSettingsView: View {
                 }
             }
             .glassCard(padding: 12)
-            Text("No streaks, no rankings. Recaps only show what went well together.").font(.meta).foregroundStyle(Color.muted).padding(.horizontal, 4)
+            Text("No streaks, no rankings.").font(.meta).foregroundStyle(Color.muted).padding(.horizontal, 4)
             Button { store.go(.recap) } label: {
                 HStack { Text("See this week's recap").font(.app(15.5, .semibold)).foregroundStyle(Color.ink); Spacer(); Chevron() }
                     .contentShape(.rect)
@@ -720,7 +720,7 @@ struct VolunteerCodeView: View {
         let on = store.prefs.publicCode
         Page {
             pageTitle("Volunteer code", eyebrow: "Extended circle",
-                      sub: "A 4-digit code for people outside the family who want to help, like neighbors, a church group, or coworkers.")
+                      sub: "For neighbors, church, or coworkers who want to help.")
             VStack(spacing: 14) {
                 HStack(spacing: 10) {
                     ForEach(Array(PUBLIC_CODE), id: \.self) { c in

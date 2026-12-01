@@ -155,7 +155,7 @@ struct CheckInCard: View {
             switch store.checkIn {
             case nil:
                 Text("How's your load feeling?").font(.app(17, .semibold)).foregroundStyle(Color.ink)
-                Text("Only you see this. Shoal asks less of you when it's a lot.").font(.app(13)).foregroundStyle(Color.muted)
+                Text("Only you see this.").font(.app(13)).foregroundStyle(Color.muted)
                 VStack(spacing: 8) {
                     HStack(spacing: 8) { chip("Doing okay", .fine); chip("Stretched thin", .stretched) }
                     chip("I need a break", .onBreak)

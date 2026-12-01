@@ -100,3 +100,110 @@ struct ThankAskSheet: View {
         .fullScreenCover(isPresented: $writing, onDismiss: { store.thanked.insert(ask.task); dismiss() }) { ThankFlow(to: ask.id) }
     }
 }
+
+// MARK: - About you
+// What the family sees on your page: hours, best time to ask, how to reach you, and things good to know.
+// You fill it in during setup (tap your row), anytime from your page, and new people fill it in when they join.
+let BEST_TIMES = ["Mornings", "Afternoons", "Evenings", "Weekends", "Anytime"]
+
+struct ProfileForm: View {
+    @Environment(Store.self) private var store
+    var id: String
+    @State private var line = ""
+    @State private var phoneFocus = false
+
+    var body: some View {
+        if let i = store.people.firstIndex(where: { $0.id == id }) {
+            @Bindable var store = store
+            VStack(alignment: .leading, spacing: 18) {
+                group("Hours a week you can give") {
+                    HStack {
+                        Text("\(store.people[i].cap) hours").font(.app(20, .semibold)).monospacedDigit().foregroundStyle(Color.navy)
+                        Spacer()
+                        Stepper("", value: $store.people[i].cap, in: 1...40).labelsHidden()
+                    }
+                }
+                group("Best time to ask") {
+                    FlowRow(spacing: 8) {
+                        ForEach(BEST_TIMES, id: \.self) { b in chip(b, store.people[i].best == b) { store.people[i].best = store.people[i].best == b ? "" : b } }
+                    }
+                }
+                group("Best way to reach you") {
+                    HStack(spacing: 8) {
+                        ForEach(["Text", "Call", "In app"], id: \.self) { r in chip(r, store.people[i].reach == r) { store.people[i].reach = r } }
+                    }
+                    if store.people[i].reach != "In app" {
+                        PhoneField(digits: Binding(get: { store.people[i].contact.filter(\.isNumber) },
+                                                   set: { store.people[i].contact = $0.isEmpty ? "" : fmtPhone($0) }),
+                                   focused: $phoneFocus)
+                            .frame(height: 24).padding(14)
+                            .background(.white.opacity(0.85), in: .rect(cornerRadius: 14))
+                    }
+                }
+                group("Good to know") {
+                    ForEach(store.people[i].know, id: \.self) { k in
+                        HStack(alignment: .top, spacing: 10) {
+                            Circle().fill(Color(hex: 0x98c4ec)).frame(width: 6, height: 6).padding(.top, 8)
+                            Text(k).font(.app(16)).foregroundStyle(Color.ink)
+                            Spacer()
+                            Button { withAnimation(.snappy) { store.people[i].know.removeAll { $0 == k } } } label: {
+                                Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.muted).frame(width: 30, height: 30)
+                            }
+                            .accessibilityLabel("Remove")
+                        }
+                    }
+                    HStack {
+                        TextField("Like “No calls before 9”", text: $line).font(.app(16)).submitLabel(.done).onSubmit { add(i) }
+                        Button("Add") { add(i) }.font(.app(15, .semibold)).disabled(line.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                    .padding(14).background(.white.opacity(0.85), in: .rect(cornerRadius: 14))
+                }
+            }
+        }
+    }
+
+    private func add(_ i: Int) {
+        let v = line.trimmingCharacters(in: .whitespaces)
+        guard !v.isEmpty else { return }
+        withAnimation(.snappy) { store.people[i].know.append(v) }
+        line = ""
+    }
+
+    private func group<C: View>(_ t: String, @ViewBuilder _ c: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(t).font(.app(15, .semibold)).foregroundStyle(Color.sectionInk)
+            c()
+        }
+    }
+
+    private func chip(_ t: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button { withAnimation(.snappy, action) } label: {
+            Text(t).font(.app(15, .semibold)).foregroundStyle(on ? .white : Color.ink)
+                .padding(.horizontal, 16).frame(height: 40)
+                .background(on ? Color.shoalBlue : .white.opacity(0.85), in: .capsule)
+        }
+        .buttonStyle(Pressable())
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+struct ProfileSheet: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    var id: String
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text(id == "you" ? "About you" : "About \(store.name(id))").font(.title(30)).foregroundStyle(Color.navy)
+                    Text("The family sees this on your page.").font(.body15).foregroundStyle(Color.muted)
+                    ProfileForm(id: id)
+                }
+                .padding(24)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(AppBackground())
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss(); store.say("Saved") }.fontWeight(.semibold) } }
+        }
+    }
+}

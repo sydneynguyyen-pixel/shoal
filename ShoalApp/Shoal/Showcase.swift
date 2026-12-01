@@ -306,24 +306,39 @@ struct InviteTextView: View {
 }
 
 private struct JoinSheet: View {
+    @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     var joined: () -> Void
     @State private var name = "Bill"
+    @State private var about = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .bottom, spacing: -6) {
-                Stone(state: .open, w: .medium, base: 40)
-                Stone(state: .progress, w: .large, base: 40)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if about {
+                        Text("Tell the family about you").font(.title(28)).foregroundStyle(Color.navy)
+                        Text("They see this on your page.").font(.body15).foregroundStyle(Color.muted)
+                        ProfileForm(id: "bill")
+                        Button("Done") { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: joined) }
+                            .buttonStyle(PrimaryButton()).padding(.top, 6)
+                    } else {
+                        HStack(alignment: .bottom, spacing: -6) {
+                            Stone(state: .open, w: .medium, base: 40)
+                            Stone(state: .progress, w: .large, base: 40)
+                        }
+                        Text("Join \(LOVED)'s family").font(.title(28)).foregroundStyle(Color.navy)
+                        Text("\(FAMILY) invited you.").font(.body15).foregroundStyle(Color.muted)
+                        TextField("Your first name", text: $name).font(.app(17)).padding(14)
+                            .background(Color(hex: 0xf3f2ef), in: .rect(cornerRadius: 14))
+                        Button("Join") { withAnimation(.snappy) { about = true } }
+                            .buttonStyle(PrimaryButton()).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                }
+                .padding(24)
             }
-            Text("Join \(LOVED)'s family").font(.title(26)).foregroundStyle(Color.navy)
-            Text("\(FAMILY) invited you. You'll see what the family shares with you.").font(.body15).foregroundStyle(Color.muted)
-            TextField("Your first name", text: $name).font(.app(17)).padding(14)
-                .background(Color(hex: 0xf3f2ef), in: .rect(cornerRadius: 14))
-            Button("Join") { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: joined) }
-                .buttonStyle(PrimaryButton()).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            .scrollDismissesKeyboard(.interactively)
         }
-        .padding(24)
         .presentationBackground { AppBackground() }
-        .presentationDetents([.height(380)])
+        .presentationDetents(about ? [.large] : [.height(380)])
     }
 }

@@ -310,7 +310,7 @@ struct PebbleView: View {
             Image("pebble_base_front").resizable().scaledToFit().frame(width: 120, height: 120)
                 .shadow(color: Color(red: 90/255, green: 60/255, blue: 40/255, opacity: 0.18), radius: 8, y: 12)
             Text("What's going on?").font(.title(30)).foregroundStyle(Color.navy)
-            Text("Tell me what's on your plate. I'll turn it into tasks and find who can help.").multilineTextAlignment(.center).font(.body15).foregroundStyle(Color.muted)
+            Text("Tell me what's on your plate.").multilineTextAlignment(.center).font(.body15).foregroundStyle(Color.muted)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 20)
@@ -719,7 +719,7 @@ struct MonthView: View {
             .frame(maxWidth: .infinity, alignment: .leading).glassCard()
             HStack(alignment: .top, spacing: 10) {
                 Stone(state: .progress, w: .small, base: 16)
-                Text("Pebble only raises this at the check-in, with everyone. Never as a nudge to one person. Rings show how much room someone has, never why.")
+                Text("Pebble only raises this at the check-in, with everyone.")
                     .font(.app(13)).foregroundStyle(Color.ink)
             }
             .glassCard(padding: 12)
@@ -738,7 +738,7 @@ struct MonthView: View {
         }
         .sheet(isPresented: $move) { MoveSheet().presentationDetents([.height(360)]) }
         .alert("Nothing to move", isPresented: $nothing) { Button("Got it") {} } message: {
-            Text("Everyone is within the room they set. Move stones by hand from People if you like.")
+            Text("Everyone is within the room they set.")
         }
     }
 }

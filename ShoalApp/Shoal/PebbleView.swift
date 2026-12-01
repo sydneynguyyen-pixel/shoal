@@ -77,7 +77,7 @@ struct LogView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("What Pebble did").font(.title(26)).foregroundStyle(Color.navy)
                 if store.pebbleLog.isEmpty {
-                    Text("Nothing yet. Every change Pebble makes shows here, and you can undo it.").font(.body15).foregroundStyle(Color.muted)
+                    Text("Nothing yet. You can undo anything Pebble does.").font(.body15).foregroundStyle(Color.muted)
                 }
                 ForEach(store.pebbleLog) { e in
                     HStack(spacing: 10) {
